@@ -10,6 +10,7 @@
   <title>Soumya Smart Bus Booking — Passenger, Driver &amp; Owner App</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="./odisha-places.js"></script>
   <style>
     body { background: #f1f5f9; color: #0f172a; font-family: system-ui, -apple-system, sans-serif; }
     .touch-btn { min-height: 44px; }
@@ -17,7 +18,7 @@
     .seat-btn.sleeper { height: 64px; border-color: #818cf8; background: #eef2ff; color: #312e81; }
     .seat-btn:hover:not(:disabled) { border-color: #f59e0b; background: #fffbeb; }
     .seat-btn.selected { border-color: #059669; background: #10b981; color: #ffffff; }
-    .seat-btn.booked { border-color: #cbd5e1; background: #e2e8f0; color: #94a3b8; cursor: not-allowed; text-decoration: line-through; }
+    .seat-btn.booked { border-color: #b91c1c; background: #ef4444; color: #ffffff; cursor: not-allowed; opacity: 0.92; text-decoration: line-through; }
     .map-cell { min-height: 44px; border-radius: 10px; border: 2px dashed #cbd5e1; background: #f8fafc; font-size: 10px; font-weight: 800; color: #64748b; display: flex; flex-direction: column; align-items: center; justify-content: center; cursor: pointer; transition: 0.12s; }
     .map-cell.seater { border-style: solid; border-color: #0ea5e9; background: #e0f2fe; color: #0369a1; }
     .map-cell.sleeper { min-height: 62px; border-style: solid; border-color: #6366f1; background: #e0e7ff; color: #3730a3; }
@@ -45,6 +46,7 @@
       </div>
 
       <div class="flex items-center gap-1.5 flex-wrap">
+        <span id="liveIstClock" class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-amber-300 font-mono text-[11px] font-bold" title="Indian Standard Time (IST)">--:--:-- IST</span>
         <button onclick="installBusApp()" id="installBtn" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-500 text-slate-950">📲 Install App</button>
         <button onclick="switchMode('passenger')" id="nav-passenger" class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white">🎫 Passenger</button>
         <button onclick="switchMode('auth')" id="nav-auth" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700">Owner / Staff</button>
@@ -97,8 +99,8 @@
             <datalist id="publicCompaniesList"></datalist>
           </div>
           <div>
-            <label class="text-[10px] uppercase font-bold text-slate-300">From / To Filter</label>
-            <input id="pSearchFilter" placeholder="Search route or city..." oninput="renderPassengerRoutes()" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white text-slate-900 text-sm" />
+            <label class="text-[10px] uppercase font-bold text-slate-300">From / To (Odisha / Custom)</label>
+            <input id="pSearchFilter" list="odishaPlacesList" placeholder="District, block or custom..." oninput="renderPassengerRoutes()" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white text-slate-900 text-sm" />
           </div>
           <div>
             <label class="text-[10px] uppercase font-bold text-slate-300">Travel Date</label>
@@ -131,11 +133,25 @@
               <h3 class="font-bold text-base">💺 Select Seats</h3>
               <span id="pSelectedRouteTag" class="text-xs font-semibold text-indigo-600">Select a bus</span>
             </div>
+            <div class="flex flex-wrap items-center gap-2 bg-slate-50 border border-slate-200 rounded-2xl p-2 text-xs font-bold">
+              <span class="text-[10px] uppercase text-slate-400 px-1">Show:</span>
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-sky-300 text-sky-900 cursor-pointer">
+                <input type="checkbox" id="chkShowSeater" checked onchange="renderSeatGrid()" class="w-4 h-4 accent-sky-600" />
+                <span>🪑 Seater <span id="lblSeaterCnt" class="text-[10px] text-sky-600"></span></span>
+              </label>
+              <label class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-white border border-indigo-300 text-indigo-900 cursor-pointer">
+                <input type="checkbox" id="chkShowSleeper" checked onchange="renderSeatGrid()" class="w-4 h-4 accent-indigo-600" />
+                <span>🛏️ Sleeper <span id="lblSleeperCnt" class="text-[10px] text-indigo-600"></span></span>
+              </label>
+            </div>
             <div class="flex gap-3 flex-wrap text-[11px] font-semibold text-slate-600">
               <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded border border-slate-300 bg-white inline-block"></span> Seater</span>
               <span class="flex items-center gap-1"><span class="w-3.5 h-4 rounded border border-indigo-400 bg-indigo-50 inline-block"></span> Sleeper</span>
               <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded bg-emerald-500 inline-block"></span> Selected</span>
-              <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded bg-slate-200 inline-block"></span> Booked</span>
+              <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded bg-red-500 inline-block"></span> Booked</span>
+            </div>
+            <div class="text-[10px] font-semibold text-indigo-800 bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5">
+              🛏️ <b>Left Sleeper</b> = Single • <b>Right Double Sleeper</b> = ek select karne par dono saath select honge (double fare).
             </div>
             <div id="pSeatGrid" class="bg-slate-50 rounded-2xl border border-slate-200 p-4 min-h-[160px] flex items-center justify-center text-xs text-slate-400">
               Left side se koi bus route select karein.
@@ -329,13 +345,23 @@
           <input type="hidden" id="rtId" />
           <input id="rtName" placeholder="Route Name (auto if blank)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
           <div class="grid grid-cols-2 gap-2">
-            <input id="rtSource" required placeholder="From City" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
-            <input id="rtDest" required placeholder="To City" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <div>
+              <label class="text-[10px] font-bold text-slate-500">From (District / Block / Custom)</label>
+              <input id="rtSource" list="odishaPlacesList" required placeholder="Select or type..." class="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="text-[10px] font-bold text-slate-500">To (District / Block / Custom)</label>
+              <input id="rtDest" list="odishaPlacesList" required placeholder="Select or type..." class="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            </div>
           </div>
-          <input id="rtStops" placeholder="Stops (comma separated)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <div class="flex gap-1.5">
+            <input id="rtStopPicker" list="odishaPlacesList" placeholder="Pick Odisha stop / custom..." class="flex-1 px-3 py-1.5 rounded-xl border border-slate-300 text-xs" />
+            <button type="button" onclick="addOdishaStopToRoute()" class="px-3 py-1.5 rounded-xl bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-bold">+ Add Stop</button>
+          </div>
+          <input id="rtStops" placeholder="Stops (comma separated, custom allowed)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
           <div class="grid grid-cols-2 gap-2">
-            <div><label class="text-[10px] font-bold text-slate-500">Departure</label><input id="rtDep" type="time" required value="07:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
-            <div><label class="text-[10px] font-bold text-slate-500">Arrival</label><input id="rtArr" type="time" required value="13:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="text-[10px] font-bold text-slate-500">Departure (IST HH:MM:SS)</label><input id="rtDep" type="time" step="1" required value="07:00:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
+            <div><label class="text-[10px] font-bold text-slate-500">Arrival (IST HH:MM:SS)</label><input id="rtArr" type="time" step="1" required value="13:00:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-mono" /></div>
           </div>
           <div class="grid grid-cols-3 gap-2">
             <input id="rtKm" type="number" placeholder="KM" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
@@ -685,6 +711,9 @@
     </div>
   </div>
 
+  <!-- ALL ODISHA DISTRICTS & BLOCKS AUTOCOMPLETE (CUSTOM TEXT ALLOWED) -->
+  <datalist id="odishaPlacesList"></datalist>
+
   <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500 no-print">
     Powered by SoumyaInfotech • Soumya Smart Bus Booking SaaS V1
   </footer>
@@ -704,7 +733,36 @@
 
     const $ = id => document.getElementById(id);
     const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
-    const todayIso = () => new Date().toISOString().slice(0, 10);
+    const todayIso = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+
+    // Format any time value ("07:00", "07:00:00", ISO / Sheets 1899-12-30 date string) to IST HH:MM:SS
+    function fmtIstTime_(val) {
+      if (val === null || val === undefined || val === "") return "—";
+      const s = String(val).trim();
+      const plain = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(s);
+      if (plain) {
+        return `${String(plain[1]).padStart(2, "0")}:${plain[2]}:${String(plain[3] || "00").padStart(2, "0")}`;
+      }
+      const d = new Date(s);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+      }
+      return s;
+    }
+
+    function fmtIstTimeInput_(val) {
+      const t = fmtIstTime_(val);
+      return /^\d{2}:\d{2}:\d{2}$/.test(t) ? t : "07:00:00";
+    }
+
+    function startIstClock_() {
+      const tick = () => {
+        const el = $("liveIstClock");
+        if (el) el.textContent = new Date().toLocaleTimeString("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }) + " IST";
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
 
     function showAlert(msg, type = "info") {
       const cls = { info: "bg-indigo-50 border-indigo-200 text-indigo-900", success: "bg-emerald-50 border-emerald-200 text-emerald-900", error: "bg-rose-50 border-rose-200 text-rose-900" };
@@ -894,7 +952,7 @@
             <div class="space-y-1">
               <div class="font-extrabold text-sm text-slate-700">${esc(rt.source)} → ${esc(rt.destination)}</div>
               <div class="text-xs font-bold text-rose-600">🚫 ${esc(res.reason)}</div>
-              <div class="text-[11px] text-slate-500">🕒 ${esc(rt.departure_time)} → ${esc(rt.arrival_time)} • Alternate Service</div>
+              <div class="text-[11px] text-slate-500">🕒 ${esc(fmtIstTime_(rt.departure_time))} → ${esc(fmtIstTime_(rt.arrival_time))} IST • Alternate Service</div>
             </div>
             <button disabled class="px-4 py-2 rounded-xl bg-slate-200 text-slate-500 font-bold text-xs cursor-not-allowed">Not Available</button>
           </div>`;
@@ -903,7 +961,7 @@
           <div class="space-y-1">
             <div class="flex items-center gap-2 flex-wrap"><span class="font-extrabold text-sm text-slate-900">${esc(rt.source)} → ${esc(rt.destination)}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${esc(b.bus_type || "Bus")}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800">${esc(res.tag)}</span></div>
             <div class="text-xs text-slate-600 font-semibold">${esc(b.bus_name || rt.route_name)} ${b.bus_no ? "• " + esc(b.bus_no) : ""}</div>
-            <div class="text-[11px] text-slate-500">🕒 ${esc(rt.departure_time)} → ${esc(rt.arrival_time)} • ${b.total_seats || 40} seats${Number(rt.sleeper_extra) > 0 ? ` • +₹${rt.sleeper_extra} Sleeper` : ""}</div>
+            <div class="text-[11px] text-slate-500">🕒 ${esc(fmtIstTime_(rt.departure_time))} → ${esc(fmtIstTime_(rt.arrival_time))} IST • ${b.total_seats || 40} seats${Number(rt.sleeper_extra) > 0 ? ` • +₹${rt.sleeper_extra} Sleeper` : ""}</div>
           </div>
           <div class="text-right space-y-1.5">
             <div class="text-xl font-black text-slate-900">₹${Number(rt.base_fare) || 0}</div>
@@ -972,7 +1030,18 @@
       const resolved = rt ? resolveBusForRouteDate_(rt, dt, busMap).bus : null;
       const bus = resolved || (pub.buses || []).find(b => b.bus_id === rt?.assigned_bus_id) || { total_seats: 40, seat_layout: "2x2" };
       const map = parseBusSeatMap_(bus);
+      const showSeater = $("chkShowSeater") ? $("chkShowSeater").checked : true;
+      const showSleeper = $("chkShowSleeper") ? $("chkShowSleeper").checked : true;
       if (map) {
+        let totalS = 0, totalSl = 0;
+        map.decks.forEach(dk => (dk.cells || []).forEach(c => { if (c.type === "sleeper") totalSl++; else totalS++; }));
+        if ($("lblSeaterCnt")) $("lblSeaterCnt").textContent = `(${totalS})`;
+        if ($("lblSleeperCnt")) $("lblSleeperCnt").textContent = `(${totalSl})`;
+        if (!showSeater && !showSleeper) {
+          $("pSeatGrid").innerHTML = `<div class="text-xs font-bold text-amber-700 text-center p-4">Upar <b>Seater</b> ya <b>Sleeper</b> me se kam se kam ek tick karein.</div>`;
+          updatePassengerFare();
+          return;
+        }
         if (passengerDeckIdx >= map.decks.length) passengerDeckIdx = 0;
         const deck = map.decks[passengerDeckIdx];
         const cols = Math.max(2, Number(deck.cols) || 5);
@@ -993,12 +1062,27 @@
               const isBk = bookedSeats.includes(s);
               const isSel = selectedSeats.includes(s);
               const isSlp = cell.type === "sleeper";
-              html += `<button type="button" ${isBk ? "disabled" : ""} onclick="toggleSeat('${esc(s)}')" class="seat-btn ${isSlp ? "sleeper" : ""} ${isBk ? "booked" : isSel ? "selected" : ""}">${isSlp ? "🛏️ " : ""}${esc(s)}</button>`;
+              const hiddenByFilter = (isSlp && !showSleeper) || (!isSlp && !showSeater);
+              if (hiddenByFilter) {
+                html += `<div class="${isSlp ? "h-16" : "h-10"} rounded-lg border border-dashed border-slate-200 bg-slate-100/50 flex items-center justify-center text-[9px] text-slate-300">—</div>`;
+              } else {
+                html += `<button type="button" ${isBk ? "disabled" : ""} onclick="toggleSeat('${esc(s)}')" class="seat-btn ${isSlp ? "sleeper" : ""} ${isBk ? "booked" : isSel ? "selected" : ""}">${isSlp ? "🛏️ " : ""}${esc(s)}</button>`;
+              }
             }
           }
         }
         html += `</div></div>`;
         $("pSeatGrid").innerHTML = html;
+        updatePassengerFare();
+        return;
+      }
+
+      const isDefSleeper = bus.seat_layout === "2x1" || String(bus.bus_type || "").toLowerCase().includes("sleeper");
+      const totalDef = Math.max(10, Number(bus.total_seats) || 40);
+      if ($("lblSeaterCnt")) $("lblSeaterCnt").textContent = isDefSleeper ? "(0)" : `(${totalDef})`;
+      if ($("lblSleeperCnt")) $("lblSleeperCnt").textContent = isDefSleeper ? `(${totalDef})` : "(0)";
+      if ((isDefSleeper && !showSleeper) || (!isDefSleeper && !showSeater)) {
+        $("pSeatGrid").innerHTML = `<div class="text-xs font-bold text-amber-700 text-center p-4">Is bus me <b>${isDefSleeper ? "Sleeper" : "Seater"}</b> seats hain — dekhne ke liye upar tick karein.</div>`;
         updatePassengerFare();
         return;
       }
@@ -1010,24 +1094,86 @@
         const s = (bus.seat_layout === "2x1" ? "L" : "S") + i;
         const isBk = bookedSeats.includes(s);
         const isSel = selectedSeats.includes(s);
-        html += `<button type="button" ${isBk ? "disabled" : ""} onclick="toggleSeat('${s}')" class="seat-btn ${isBk ? "booked" : isSel ? "selected" : ""}">${s}</button>`;
+        html += `<button type="button" ${isBk ? "disabled" : ""} onclick="toggleSeat('${s}')" class="seat-btn ${isDefSleeper ? "sleeper" : ""} ${isBk ? "booked" : isSel ? "selected" : ""}">${isDefSleeper ? "🛏️ " : ""}${s}</button>`;
       }
       html += `</div></div>`;
       $("pSeatGrid").innerHTML = html;
       updatePassengerFare();
     }
 
+    function getActivePassengerBus_() {
+      const rt = (pub.routes || []).find(r => r.route_id === selectedRouteId);
+      const busMap = {}; (pub.buses || []).forEach(b => busMap[b.bus_id] = b);
+      const dt = $("pTravelDate").value || todayIso();
+      const resolved = rt ? resolveBusForRouteDate_(rt, dt, busMap).bus : null;
+      return resolved || (pub.buses || []).find(b => b.bus_id === rt?.assigned_bus_id) || { total_seats: 40, seat_layout: "2x2" };
+    }
+
+    function getSleeperPairSeats_(bus, sn) {
+      const map = parseBusSeatMap_(bus);
+      if (map) {
+        for (const deck of map.decks) {
+          const cells = deck.cells || [];
+          const target = cells.find(c => c && String(c.label) === String(sn));
+          if (!target) continue;
+          if (target.type !== "sleeper") return [String(sn)];
+          const sameRow = cells.filter(c => c && c.r === target.r && c.label);
+          const occupiedCols = new Set(sameRow.map(c => c.c));
+          // Find aisle gap column (empty column between left & right sleepers)
+          let aisleCol = -1;
+          for (let col = 1; col < (Number(deck.cols) || 4) - 1; col++) {
+            if (!occupiedCols.has(col)) { aisleCol = col; break; }
+          }
+          // Right side sleepers (after the aisle gap) form a double sleeper pair
+          if (aisleCol >= 0 && target.c > aisleCol) {
+            const rightSleepers = sameRow
+              .filter(c => c.c > aisleCol && c.type === "sleeper")
+              .sort((a, b) => a.c - b.c);
+            if (rightSleepers.length === 2) {
+              return rightSleepers.map(c => String(c.label));
+            }
+          }
+          return [String(sn)];
+        }
+        return [String(sn)];
+      }
+      // Default 2x1 Sleeper layout: 1st in row = Left Single, 2nd & 3rd = Right Double Pair
+      if (bus && bus.seat_layout === "2x1") {
+        const m = /^L(\d+)$/.exec(String(sn));
+        if (m) {
+          const n = Number(m[1]);
+          const total = Math.max(10, Number(bus.total_seats) || 40);
+          const mod = (n - 1) % 3;
+          if (mod === 1 && n + 1 <= total) return [`L${n}`, `L${n + 1}`];
+          if (mod === 2 && n - 1 >= 1) return [`L${n - 1}`, `L${n}`];
+        }
+      }
+      return [String(sn)];
+    }
+
     function toggleSeat(sn) {
-      if (bookedSeats.includes(sn)) return;
-      if (selectedSeats.includes(sn)) selectedSeats = selectedSeats.filter(x => x !== sn);
-      else if (selectedSeats.length >= 6) return showAlert("Ek ticket me max 6 seats select kar sakte hain.", "info");
-      else selectedSeats.push(sn);
+      const bus = getActivePassengerBus_();
+      const pair = getSleeperPairSeats_(bus, sn);
+      if (pair.some(s => bookedSeats.includes(s))) {
+        return showAlert(`🚫 ${pair.join(" + ")} pehle se booked hai! Dusri seat chunein.`, "error");
+      }
+      const alreadySel = pair.every(s => selectedSeats.includes(s)) || selectedSeats.includes(sn);
+      if (alreadySel) {
+        selectedSeats = selectedSeats.filter(x => !pair.includes(x));
+      } else {
+        const toAdd = pair.filter(s => !selectedSeats.includes(s));
+        if (selectedSeats.length + toAdd.length > 6) return showAlert("Ek ticket me max 6 seats select kar sakte hain.", "info");
+        selectedSeats.push(...toAdd);
+        if (pair.length === 2) {
+          showAlert(`🛏️ Right side Double Sleeper: ${pair.join(" + ")} dono saath select ho gaye (double fare).`, "info");
+        }
+      }
       renderSeatGrid();
     }
 
     function updatePassengerFare() {
       const rt = (pub.routes || []).find(r => r.route_id === selectedRouteId);
-      const bus = (pub.buses || []).find(b => b.bus_id === rt?.assigned_bus_id);
+      const bus = getActivePassengerBus_();
       const typeMap = getSeatTypeMap_(bus);
       const base = Number(rt?.base_fare) || 0;
       const slpExtra = Number(rt?.sleeper_extra) || 0;
@@ -1097,7 +1243,7 @@
       $("tkName").textContent = `${bk.passenger_name} (${bk.passenger_phone || ""})`;
       $("tkDate").textContent = bk.travel_date;
       $("tkRoute").textContent = `${bk.source || ""} → ${bk.destination || ""}`;
-      $("tkTime").textContent = bk.departure_time || "—";
+      $("tkTime").textContent = bk.departure_time ? (fmtIstTime_(bk.departure_time) + " IST") : "—";
       $("tkSeats").textContent = (bk.seat_numbers || []).join(", ");
       $("tkFare").textContent = `₹${bk.total_fare} (${bk.payment_mode})`;
       $("tkQrBox").innerHTML = "";
@@ -1174,7 +1320,7 @@
       // Render Routes
       const bMap = {}; ws.buses.forEach(b => bMap[b.bus_id] = b.bus_no);
       const sMap = {}; ws.staff.forEach(s => sMap[s.staff_id] = s.name);
-      $("adminRoutesBody").innerHTML = ws.routes.map(r => `<tr><td class="py-2.5 font-bold">${esc(r.source)} → ${esc(r.destination)}<div class="text-[10px] text-slate-400">${esc(r.route_name)} • ${esc(r.schedule_type || "DAILY")}${r.start_date ? " (" + esc(r.start_date) + ")" : ""}</div></td><td>${esc(r.departure_time)} - ${esc(r.arrival_time)}</td><td class="font-bold">₹${r.base_fare}</td><td class="text-[11px]">🚌 ${esc(bMap[r.assigned_bus_id] || "—")}${r.alternate_bus_id ? `<br/>🔁 Alt: ${esc(bMap[r.alternate_bus_id] || "—")}` : ""}<br/>👨‍✈️ ${esc(sMap[r.assigned_driver_id] || "—")} • ${esc(sMap[r.assigned_contractor_id] || "—")}</td><td class="text-right space-x-1"><button onclick='editRoute(${JSON.stringify(r).replace(/'/g,"&#39;")})' class="px-2 py-1 rounded bg-slate-100 font-bold">Edit</button><button onclick="delRoute('${esc(r.route_id)}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Del</button></td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center text-slate-400">Abhi koi route setup nahi hua.</td></tr>`;
+      $("adminRoutesBody").innerHTML = ws.routes.map(r => `<tr><td class="py-2.5 font-bold">${esc(r.source)} → ${esc(r.destination)}<div class="text-[10px] text-slate-400">${esc(r.route_name)} • ${esc(r.schedule_type || "DAILY")}${r.start_date ? " (" + esc(r.start_date) + ")" : ""}</div></td><td class="font-mono text-[11px]">${esc(fmtIstTime_(r.departure_time))}<br/>→ ${esc(fmtIstTime_(r.arrival_time))} IST</td><td class="font-bold">₹${r.base_fare}</td><td class="text-[11px]">🚌 ${esc(bMap[r.assigned_bus_id] || "—")}${r.alternate_bus_id ? `<br/>🔁 Alt: ${esc(bMap[r.alternate_bus_id] || "—")}` : ""}<br/>👨‍✈️ ${esc(sMap[r.assigned_driver_id] || "—")} • ${esc(sMap[r.assigned_contractor_id] || "—")}</td><td class="text-right space-x-1"><button onclick='editRoute(${JSON.stringify(r).replace(/'/g,"&#39;")})' class="px-2 py-1 rounded bg-slate-100 font-bold">Edit</button><button onclick="delRoute('${esc(r.route_id)}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Del</button></td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center text-slate-400">Abhi koi route setup nahi hua.</td></tr>`;
 
       // Render Staff
       $("adminStaffBody").innerHTML = ws.staff.map(s => `<tr><td class="py-2.5 font-bold">${esc(s.name)}</td><td><span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold">${esc(s.role)}</span></td><td class="font-mono">${esc(s.phone)}</td><td class="text-[11px]">🚌 ${esc(bMap[s.assigned_bus_id] || "All")}</td><td>${esc(s.salary_or_comm || "—")}</td><td class="text-right space-x-1"><button onclick='editStaff(${JSON.stringify(s).replace(/'/g,"&#39;")})' class="px-2 py-1 rounded bg-slate-100 font-bold">Edit</button>${s.staff_id !== "STF-OWNER" ? `<button onclick="delStaff('${esc(s.staff_id)}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Del</button>` : ""}</td></tr>`).join("");
@@ -1201,7 +1347,7 @@
 
     function sendAutoWaTicket_(b) {
       const rt = (ws.routes || []).find(r => r.route_id === b.route_id) || {};
-      const msg = `✅ CONFIRMED E-TICKET\nCompany: ${ws.company?.company_name || session?.company_name}\nPNR: ${b.pnr}\nPassenger: ${b.passenger_name}\nRoute: ${rt.source || ""} → ${rt.destination || ""}\nDate: ${b.travel_date} | Time: ${rt.departure_time || ""}\nSeats: ${(b.seat_numbers || []).join(", ")}\nFare: Rs.${b.total_fare} (${b.payment_mode})\nStatus: CONFIRMED`;
+      const msg = `✅ CONFIRMED E-TICKET\nCompany: ${ws.company?.company_name || session?.company_name}\nPNR: ${b.pnr}\nPassenger: ${b.passenger_name}\nRoute: ${rt.source || ""} → ${rt.destination || ""}\nDate: ${b.travel_date} | Time: ${rt.departure_time ? fmtIstTime_(rt.departure_time) + " IST" : "—"}\nSeats: ${(b.seat_numbers || []).join(", ")}\nFare: Rs.${b.total_fare} (${b.payment_mode})\nStatus: CONFIRMED`;
       sendWaMsg_(b.passenger_phone, msg);
     }
 
@@ -1292,7 +1438,7 @@
       } else {
         $("bsuSeatInfo").textContent = `${bus.total_seats} seats • ${bus.seat_layout} layout`;
       }
-      const rtOpts = `<option value="">-- Select Route (Optional) --</option>` + (ws.routes || []).map(r => `<option value="${esc(r.route_id)}">${esc(r.source)} → ${esc(r.destination)} (${esc(r.departure_time || "")})</option>`).join("");
+      const rtOpts = `<option value="">-- Select Route (Optional) --</option>` + (ws.routes || []).map(r => `<option value="${esc(r.route_id)}">${esc(r.source)} → ${esc(r.destination)} (${esc(fmtIstTime_(r.departure_time))} IST)</option>`).join("");
       const drvOpts = `<option value="">-- Select Driver --</option>` + (ws.staff || []).filter(s => s.role === "DRIVER").map(s => `<option value="${esc(s.staff_id)}">${esc(s.name)} (${esc(s.phone)})</option>`).join("");
       const conOpts = `<option value="">-- Select Conductor / Contractor --</option>` + (ws.staff || []).filter(s => s.role === "CONDUCTOR" || s.role === "CONTRACTOR").map(s => `<option value="${esc(s.staff_id)}">${esc(s.name)} [${esc(s.role)}]</option>`).join("");
       $("bsuRouteId").innerHTML = rtOpts;
@@ -1544,8 +1690,17 @@
       }
     }
 
-    function resetRouteForm() { ["rtId","rtName","rtSource","rtDest","rtStops","rtKm","rtFare","rtStartDate"].forEach(i => $(i).value = ""); $("rtSleeperExtra").value = "0"; $("rtSchedType").value = "DAILY"; $("rtAltBusId").value = ""; $("rtAltWrap").classList.add("hidden"); }
-    function editRoute(r) { $("rtId").value = r.route_id; $("rtName").value = r.route_name; $("rtSource").value = r.source; $("rtDest").value = r.destination; $("rtStops").value = (r.stops||[]).join(", "); $("rtDep").value = r.departure_time; $("rtArr").value = r.arrival_time; $("rtKm").value = r.distance_km; $("rtFare").value = r.base_fare; $("rtSleeperExtra").value = r.sleeper_extra || 0; $("rtBusId").value = r.assigned_bus_id || ""; $("rtSchedType").value = r.schedule_type || "DAILY"; $("rtStartDate").value = r.start_date ? String(r.start_date).slice(0,10) : ""; $("rtAltBusId").value = r.alternate_bus_id || ""; $("rtAltWrap").classList.toggle("hidden", $("rtSchedType").value !== "ALTERNATE"); $("rtDriverId").value = r.assigned_driver_id || ""; $("rtContractorId").value = r.assigned_contractor_id || ""; $("rtDays").value = r.active_days || "Daily"; }
+    function addOdishaStopToRoute() {
+      const pick = ($("rtStopPicker")?.value || "").trim();
+      if (!pick) return;
+      const cur = ($("rtStops").value || "").split(",").map(s => s.trim()).filter(Boolean);
+      if (!cur.some(s => s.toLowerCase() === pick.toLowerCase())) cur.push(pick);
+      $("rtStops").value = cur.join(", ");
+      $("rtStopPicker").value = "";
+    }
+
+    function resetRouteForm() { ["rtId","rtName","rtSource","rtDest","rtStops","rtStopPicker","rtKm","rtFare","rtStartDate"].forEach(i => { if ($(i)) $(i).value = ""; }); $("rtSleeperExtra").value = "0"; $("rtSchedType").value = "DAILY"; $("rtAltBusId").value = ""; $("rtAltWrap").classList.add("hidden"); }
+    function editRoute(r) { $("rtId").value = r.route_id; $("rtName").value = r.route_name; $("rtSource").value = r.source; $("rtDest").value = r.destination; $("rtStops").value = (r.stops||[]).join(", "); $("rtDep").value = fmtIstTimeInput_(r.departure_time); $("rtArr").value = fmtIstTimeInput_(r.arrival_time); $("rtKm").value = r.distance_km; $("rtFare").value = r.base_fare; $("rtSleeperExtra").value = r.sleeper_extra || 0; $("rtBusId").value = r.assigned_bus_id || ""; $("rtSchedType").value = r.schedule_type || "DAILY"; $("rtStartDate").value = r.start_date ? String(r.start_date).slice(0,10) : ""; $("rtAltBusId").value = r.alternate_bus_id || ""; $("rtAltWrap").classList.toggle("hidden", $("rtSchedType").value !== "ALTERNATE"); $("rtDriverId").value = r.assigned_driver_id || ""; $("rtContractorId").value = r.assigned_contractor_id || ""; $("rtDays").value = r.active_days || "Daily"; }
     async function saveRouteForm(e) { e.preventDefault(); const r = await api({ action: "SAVE_ROUTE", company_id: session.company_id, route_id: $("rtId").value, route_name: $("rtName").value, source: $("rtSource").value, destination: $("rtDest").value, stops: $("rtStops").value, departure_time: $("rtDep").value, arrival_time: $("rtArr").value, distance_km: $("rtKm").value, base_fare: $("rtFare").value, sleeper_extra: $("rtSleeperExtra").value, assigned_bus_id: $("rtBusId").value, schedule_type: $("rtSchedType").value, start_date: $("rtStartDate").value, alternate_bus_id: $("rtAltBusId").value, assigned_driver_id: $("rtDriverId").value, assigned_contractor_id: $("rtContractorId").value, active_days: $("rtDays").value }); showAlert(r.message || r.error, r.success ? "success" : "error"); if (r.success) { resetRouteForm(); loadWorkspace(); } }
     async function delRoute(id) { if (!confirm("Delete route?")) return; await api({ action: "DELETE_ROUTE", company_id: session.company_id, route_id: id }); loadWorkspace(); }
 
@@ -1590,6 +1745,8 @@
     }
 
     (function init() {
+      startIstClock_();
+      if (window.populateOdishaPlacesDatalist) window.populateOdishaPlacesDatalist("odishaPlacesList");
       $("pTravelDate").value = todayIso();
       $("expDate").value = todayIso();
       $("sExpDate").value = todayIso();
