@@ -1,5 +1,5 @@
 /* Soumya Smart Bus Booking SaaS — PWA Service Worker */
-const CACHE_NAME = "soumya-bus-pwa-v1";
+const CACHE_NAME = "soumya-bus-pwa-v3";
 const APP_SHELL = ["./", "./index.html", "./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", (e) => {
