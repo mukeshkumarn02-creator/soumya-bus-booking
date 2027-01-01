@@ -1,0 +1,14 @@
+{
+  "name": "Soumya Bus Admin & Conductor",
+  "short_name": "Bus Admin",
+  "description": "Manage Buses, Custom Seat Maps, Routes, Conductor Boarding, Cash/Online Approvals & Expenses",
+  "start_url": "./admin.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#0f172a",
+  "theme_color": "#d97706",
+  "icons": [
+    { "src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}

@@ -674,16 +674,34 @@
     </div>
   </div>
 
-  <!-- QR SHARE MODAL -->
+  <!-- QR SHARE MODAL (BOTH MOBILE APPS: PASSENGER + ADMIN/CONDUCTOR) -->
   <div id="qrShareModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
-    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 text-center">
-      <h3 class="font-bold text-base">📱 Passenger Booking QR &amp; Links</h3>
-      <div id="compQrCanvas" class="flex justify-center"></div>
-      <div id="compQrUrl" class="text-[11px] font-mono bg-slate-100 p-2 rounded-xl break-all"></div>
-      <div class="flex gap-2">
-        <button onclick="navigator.clipboard?.writeText($('compQrUrl').textContent);showAlert('Link copied!','success')" class="flex-1 touch-btn rounded-xl bg-indigo-600 text-white text-xs font-bold">Copy Passenger Link</button>
-        <button onclick="closeModalById('qrShareModal')" class="px-4 rounded-xl border border-slate-300 text-xs font-bold">Close</button>
+    <div class="bg-white rounded-3xl max-w-2xl w-full p-6 space-y-4">
+      <div class="flex items-center justify-between border-b pb-2.5">
+        <h3 class="font-extrabold text-base">📱 Mobile Apps QR &amp; Install Links</h3>
+        <button onclick="closeModalById('qrShareModal')" class="text-slate-400 font-bold text-sm">✕</button>
       </div>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-center">
+        <div class="p-4 rounded-2xl bg-indigo-50 border border-indigo-200 space-y-2.5">
+          <div class="text-xs font-extrabold text-indigo-800 uppercase">🎫 Passenger Mobile App</div>
+          <div id="compQrCanvas" class="flex justify-center bg-white p-2 rounded-xl w-fit mx-auto"></div>
+          <div id="compQrUrl" class="text-[10px] font-mono bg-white p-2 rounded-xl break-all border border-indigo-100"></div>
+          <div class="flex gap-1.5">
+            <button onclick="navigator.clipboard?.writeText($('compQrUrl').textContent);showAlert('Passenger App link copied!','success')" class="flex-1 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Copy Link</button>
+            <button onclick="window.open($('compQrUrl').textContent,'_blank')" class="px-3 py-2 rounded-xl bg-white border border-indigo-300 text-indigo-700 text-xs font-bold">Open</button>
+          </div>
+        </div>
+        <div class="p-4 rounded-2xl bg-amber-50 border border-amber-200 space-y-2.5">
+          <div class="text-xs font-extrabold text-amber-900 uppercase">👨‍✈️ Admin / Conductor App</div>
+          <div id="adminQrCanvas" class="flex justify-center bg-white p-2 rounded-xl w-fit mx-auto"></div>
+          <div id="adminQrUrl" class="text-[10px] font-mono bg-white p-2 rounded-xl break-all border border-amber-100"></div>
+          <div class="flex gap-1.5">
+            <button onclick="navigator.clipboard?.writeText($('adminQrUrl').textContent);showAlert('Admin / Conductor App link copied!','success')" class="flex-1 py-2 rounded-xl bg-amber-500 text-slate-950 text-xs font-bold">Copy Link</button>
+            <button onclick="window.open($('adminQrUrl').textContent,'_blank')" class="px-3 py-2 rounded-xl bg-white border border-amber-300 text-amber-900 text-xs font-bold">Open</button>
+          </div>
+        </div>
+      </div>
+      <div class="text-[11px] text-slate-500 text-center">Mobile me link kholkar <b>📲 Install App</b> (ya Chrome Menu → <b>Add to Home screen</b>) dabayein — dono app alag-alag icon ke saath install honge.</div>
     </div>
   </div>
 
@@ -1728,10 +1746,15 @@
 
     function openQrShareModal() {
       if (!session) return;
-      const url = `${location.origin}${location.pathname}?co=${encodeURIComponent(session.company_id)}`;
-      $("compQrUrl").textContent = url;
+      const baseDir = `${location.origin}${location.pathname.replace(/[^/]*$/, "")}`;
+      const pUrl = `${baseDir}passenger.html?co=${encodeURIComponent(session.company_id)}`;
+      const aUrl = `${baseDir}admin.html?co=${encodeURIComponent(session.company_id)}`;
+      $("compQrUrl").textContent = pUrl;
+      $("adminQrUrl").textContent = aUrl;
       $("compQrCanvas").innerHTML = "";
-      new QRCode($("compQrCanvas"), { text: url, width: 170, height: 170 });
+      $("adminQrCanvas").innerHTML = "";
+      new QRCode($("compQrCanvas"), { text: pUrl, width: 148, height: 148 });
+      new QRCode($("adminQrCanvas"), { text: aUrl, width: 148, height: 148 });
       $("qrShareModal").classList.remove("hidden");
     }
     function openUpgradeModal() { $("upgradeModal").classList.remove("hidden"); }
@@ -1753,10 +1776,34 @@
       $("apiMissingBanner").classList.toggle("hidden", Boolean(API_URL));
       updateSessionUI();
       loadPublicCompaniesList();
-      const co = new URLSearchParams(location.search).get("co");
-      if (co) { $("pCompanyInput").value = co.toUpperCase(); switchMode("passenger"); loadPublicCompany(); }
-      else if (session) switchMode(session.role === "OWNER" || session.role === "ADMIN" ? "admin" : "staff");
-      else switchMode("passenger");
+      const params = new URLSearchParams(location.search);
+      const co = params.get("co");
+      const appMode = (params.get("app") || "").toLowerCase();
+      if (co) {
+        $("pCompanyInput").value = co.toUpperCase();
+        $("loginCompanyId").value = co.toUpperCase();
+      }
+      if (appMode === "passenger") {
+        // Dedicated clean Passenger Mobile App mode
+        ["nav-auth", "nav-admin", "nav-staff", "sessionBadge", "logoutBtn"].forEach(id => {
+          const el = $(id); if (el) el.classList.add("hidden");
+        });
+        $("headerSub").textContent = "Passenger Ticket Booking Mobile App";
+        switchMode("passenger");
+        if (co) loadPublicCompany();
+      } else if (appMode === "admin") {
+        // Dedicated Admin / Conductor / Driver Mobile App mode
+        $("headerSub").textContent = "Owner, Admin & Conductor Mobile App";
+        if (session) switchMode(session.role === "OWNER" || session.role === "ADMIN" ? "admin" : "staff");
+        else switchMode("auth");
+      } else if (co) {
+        switchMode("passenger");
+        loadPublicCompany();
+      } else if (session) {
+        switchMode(session.role === "OWNER" || session.role === "ADMIN" ? "admin" : "staff");
+      } else {
+        switchMode("passenger");
+      }
     })();
   </script>
 </body>
