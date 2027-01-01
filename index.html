@@ -1,0 +1,990 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <link rel="apple-touch-icon" href="./icon.svg" />
+  <title>Soumya Smart Bus Booking — Passenger, Driver &amp; Owner App</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <style>
+    body { background: #f1f5f9; color: #0f172a; font-family: system-ui, -apple-system, sans-serif; }
+    .touch-btn { min-height: 44px; }
+    .seat-btn { min-width: 46px; height: 42px; font-size: 11px; font-weight: 800; border-radius: 10px; border: 2px solid #cbd5e1; background: #ffffff; color: #0f172a; transition: 0.15s; }
+    .seat-btn:hover:not(:disabled) { border-color: #f59e0b; background: #fffbeb; }
+    .seat-btn.selected { border-color: #059669; background: #10b981; color: #ffffff; }
+    .seat-btn.booked { border-color: #cbd5e1; background: #e2e8f0; color: #94a3b8; cursor: not-allowed; text-decoration: line-through; }
+    @media print { .no-print { display: none !important; } body { background: #fff; } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- TOP HEADER -->
+  <header class="bg-slate-900 text-white sticky top-0 z-30 border-b border-slate-800 no-print">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-amber-400 to-orange-600 flex items-center justify-center text-slate-950 font-black text-lg">🚌</div>
+        <div>
+          <h1 class="font-bold text-sm leading-tight">Soumya Smart Bus</h1>
+          <p class="text-[11px] text-slate-400" id="headerSub">Ticket Booking • Fleet • Staff • Accounts</p>
+        </div>
+      </div>
+
+      <div id="sessionBadge" class="hidden sm:flex items-center gap-2 bg-slate-800 px-3 py-1.5 rounded-xl text-xs">
+        <span id="hdrCompId" class="font-mono text-amber-300 font-bold"></span>
+        <span id="hdrRoleBadge" class="px-2 py-0.5 rounded-full font-bold bg-indigo-500/20 text-indigo-300"></span>
+        <span id="hdrPlanBadge" class="px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-300"></span>
+      </div>
+
+      <div class="flex items-center gap-1.5 flex-wrap">
+        <button onclick="installBusApp()" id="installBtn" class="px-3 py-2 rounded-xl text-xs font-bold bg-amber-400 hover:bg-amber-500 text-slate-950">📲 Install App</button>
+        <button onclick="switchMode('passenger')" id="nav-passenger" class="px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white">🎫 Passenger</button>
+        <button onclick="switchMode('auth')" id="nav-auth" class="px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700">Owner / Staff</button>
+        <button onclick="switchMode('admin')" id="nav-admin" class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700">Admin Panel</button>
+        <button onclick="switchMode('staff')" id="nav-staff" class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700">Driver / Staff</button>
+        <button onclick="openApiConfigModal()" title="Backend API URL" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700">⚙️</button>
+        <button onclick="logoutSession()" id="logoutBtn" class="hidden px-3 py-2 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700">Logout</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- API SETUP NOTICE -->
+  <div id="apiMissingBanner" class="hidden max-w-7xl w-full mx-auto px-4 mt-3 no-print">
+    <div class="p-3.5 rounded-2xl bg-amber-50 border border-amber-300 text-amber-950 text-xs sm:text-sm flex flex-wrap items-center justify-between gap-2">
+      <span><strong>Setup Required:</strong> Google Apps Script Web App URL abhi set nahi hai. <code>Code.gs</code> deploy karke URL set karein.</span>
+      <button onclick="openApiConfigModal()" class="px-3 py-1.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs">Set Backend URL</button>
+    </div>
+  </div>
+
+  <!-- ALERT BANNER -->
+  <div id="alertBox" class="hidden max-w-7xl w-full mx-auto px-4 mt-3 no-print">
+    <div id="alertInner" class="p-3 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-3">
+      <span id="alertMsg"></span>
+      <button onclick="hideAlert()" class="text-xs underline">Close</button>
+    </div>
+  </div>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-5 pb-20">
+
+    <!-- ================================================================== -->
+    <!-- MODE 1: PASSENGER TICKET BOOKING APP (NO LOGIN NEEDED)             -->
+    <!-- ================================================================== -->
+    <section id="view-passenger" class="space-y-5">
+      <div class="bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl p-5 sm:p-6 shadow-sm">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300">Passenger App</span>
+            <h2 class="text-xl sm:text-2xl font-extrabold mt-1.5">Online Bus Ticket Booking</h2>
+            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">Company select karein, route aur travel date chunein, aur apni seat book karein.</p>
+          </div>
+          <div class="flex items-center gap-2">
+            <button onclick="openPnrModal()" class="touch-btn px-4 py-2 rounded-2xl bg-white/10 hover:bg-white/20 text-white text-xs font-bold">🔎 My Ticket / PNR</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3 mt-5 bg-white/10 p-3 rounded-2xl backdrop-blur">
+          <div>
+            <label class="text-[10px] uppercase font-bold text-slate-300">Bus Company ID</label>
+            <input id="pCompanyInput" list="publicCompaniesList" placeholder="BUS-1001" onchange="loadPublicCompany()" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-bold" />
+            <datalist id="publicCompaniesList"></datalist>
+          </div>
+          <div>
+            <label class="text-[10px] uppercase font-bold text-slate-300">From / To Filter</label>
+            <input id="pSearchFilter" placeholder="Search route or city..." oninput="renderPassengerRoutes()" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white text-slate-900 text-sm" />
+          </div>
+          <div>
+            <label class="text-[10px] uppercase font-bold text-slate-300">Travel Date</label>
+            <input id="pTravelDate" type="date" onchange="if(selectedRouteId) loadPassengerSeats()" class="w-full mt-1 px-3 py-2.5 rounded-xl bg-white text-slate-900 text-sm font-semibold" />
+          </div>
+          <div class="flex items-end">
+            <button onclick="loadPublicCompany()" class="w-full touch-btn px-4 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-sm">🚌 Find Buses</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="pCompanyInfoBar" class="hidden bg-white rounded-2xl border border-slate-200 p-4 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 id="pCompanyTitle" class="font-bold text-base text-slate-900"></h3>
+          <p id="pCompanyMeta" class="text-xs text-slate-500"></p>
+        </div>
+        <span id="pCompanyStatus" class="px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800">Open for Booking</span>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-7 space-y-3" id="pRoutesContainer">
+          <div class="bg-white rounded-3xl border border-slate-200 p-8 text-center text-slate-500 text-sm">
+            Upar apni Bus Company ID daal kar <strong>Find Buses</strong> par click karein.
+          </div>
+        </div>
+
+        <div class="lg:col-span-5">
+          <div id="pSeatCard" class="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm sticky top-20 space-y-4">
+            <div class="flex items-center justify-between">
+              <h3 class="font-bold text-base">💺 Select Seats</h3>
+              <span id="pSelectedRouteTag" class="text-xs font-semibold text-indigo-600">Select a bus</span>
+            </div>
+            <div class="flex gap-3 text-[11px] font-semibold text-slate-600">
+              <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded border border-slate-300 bg-white inline-block"></span> Available</span>
+              <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded bg-emerald-500 inline-block"></span> Selected</span>
+              <span class="flex items-center gap-1"><span class="w-3.5 h-3.5 rounded bg-slate-200 inline-block"></span> Booked</span>
+            </div>
+            <div id="pSeatGrid" class="bg-slate-50 rounded-2xl border border-slate-200 p-4 min-h-[160px] flex items-center justify-center text-xs text-slate-400">
+              Left side se koi bus route select karein.
+            </div>
+            <form id="pBookingForm" onsubmit="submitPassengerBooking(event)" class="space-y-3 hidden">
+              <div class="grid grid-cols-2 gap-2">
+                <div>
+                  <label class="text-[11px] font-bold text-slate-500">Boarding Point</label>
+                  <select id="pBoarding" class="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"></select>
+                </div>
+                <div>
+                  <label class="text-[11px] font-bold text-slate-500">Dropping Point</label>
+                  <select id="pDropping" class="w-full mt-0.5 px-3 py-2 rounded-xl border border-slate-300 text-xs font-semibold"></select>
+                </div>
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <input id="pName" required placeholder="Passenger Name" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+                <input id="pPhone" required type="tel" placeholder="Mobile Number" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+              </div>
+              <div class="grid grid-cols-2 gap-2">
+                <select id="pPayMode" onchange="toggleUpiPreview()" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-bold">
+                  <option value="CASH">Pay Cash at Bus</option>
+                  <option value="UPI">Pay via UPI / QR</option>
+                </select>
+                <input id="pPayRef" placeholder="UPI UTR (optional)" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs" />
+              </div>
+              <div id="pUpiQrBox" class="hidden p-3 rounded-2xl bg-indigo-50 border border-indigo-200 text-center space-y-2">
+                <div class="text-xs font-bold text-indigo-900">UPI ID: <span id="pUpiText"></span></div>
+                <div id="pUpiQrCanvas" class="flex justify-center"></div>
+              </div>
+              <div class="flex items-center justify-between bg-slate-900 text-white rounded-2xl px-4 py-3">
+                <div>
+                  <div class="text-[11px] text-slate-400">Seats: <span id="pSelSeatsText" class="text-amber-300 font-bold">None</span></div>
+                  <div class="text-lg font-extrabold">₹<span id="pTotalFare">0</span></div>
+                </div>
+                <button id="pConfirmBtn" type="submit" disabled class="touch-btn px-4 rounded-xl bg-emerald-500 hover:bg-emerald-600 disabled:opacity-40 text-slate-950 font-extrabold text-xs">Confirm Ticket</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- MODE 2: AUTH (BUS OWNER REGISTER / OWNER & STAFF LOGIN)            -->
+    <!-- ================================================================== -->
+    <section id="view-auth" class="hidden max-w-xl mx-auto">
+      <div class="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm space-y-5">
+        <div class="flex gap-2 bg-slate-100 p-1 rounded-2xl">
+          <button onclick="setAuthTab('login')" id="authTabLogin" class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white shadow-sm">Owner / Staff Login</button>
+          <button onclick="setAuthTab('register')" id="authTabRegister" class="flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600">Register Bus Company</button>
+        </div>
+
+        <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-3.5">
+          <div>
+            <label class="text-xs font-bold text-slate-600">Company ID <span class="text-slate-400 font-normal">(Staff login ke liye zaroori)</span></label>
+            <input id="loginCompanyId" placeholder="e.g. BUS-1001 (Owner ke liye optional)" class="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-300 text-sm uppercase font-mono" />
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-600">Mobile Number</label>
+            <input id="loginPhone" required type="tel" placeholder="9876543210" class="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-300 text-sm" />
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-600">Password</label>
+            <input id="loginPass" required type="password" placeholder="••••••" class="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-300 text-sm" />
+          </div>
+          <button id="loginSubmitBtn" type="submit" class="w-full touch-btn rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-sm">🔓 Login to Dashboard</button>
+          <p class="text-[11px] text-slate-500 text-center">Roles supported: <strong>Owner / Admin</strong>, <strong>Driver</strong>, <strong>Contractor</strong> &amp; <strong>Conductor</strong>.</p>
+        </form>
+
+        <form id="registerForm" onsubmit="handleRegister(event)" class="space-y-3.5 hidden">
+          <div class="p-3 rounded-2xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900">
+            <strong>Isolated Separate Database:</strong> Register hote hi aapki company ke naam se ek <strong>naya alag Google Sheet Database</strong> automatically ban jayega! (Free Trial: 2 Buses, 50 Bookings)
+          </div>
+          <div>
+            <label class="text-xs font-bold text-slate-600">Bus Company / Travels Name</label>
+            <input id="regCompName" required placeholder="e.g. Soumya Travels &amp; Transport" class="w-full mt-1 px-4 py-3 rounded-2xl border border-slate-300 text-sm" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-bold text-slate-600">Owner Name</label>
+              <input id="regOwnerName" required placeholder="Mukesh Nayak" class="w-full mt-1 px-3 py-3 rounded-2xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-bold text-slate-600">City / Head Office</label>
+              <input id="regCity" required placeholder="Jharsuguda" class="w-full mt-1 px-3 py-3 rounded-2xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="text-xs font-bold text-slate-600">Mobile Number</label>
+              <input id="regPhone" required type="tel" placeholder="9876543210" class="w-full mt-1 px-3 py-3 rounded-2xl border border-slate-300 text-sm" />
+            </div>
+            <div>
+              <label class="text-xs font-bold text-slate-600">Password (min 4)</label>
+              <input id="regPass" required type="password" minlength="4" placeholder="••••" class="w-full mt-1 px-3 py-3 rounded-2xl border border-slate-300 text-sm" />
+            </div>
+          </div>
+          <button id="regSubmitBtn" type="submit" class="w-full touch-btn rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-sm">🚀 Create Company &amp; Separate DB</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- MODE 3: BUS OWNER / ADMIN FULL CONTROL PANEL                       -->
+    <!-- ================================================================== -->
+    <section id="view-admin" class="hidden space-y-5">
+      <div class="bg-white rounded-3xl border border-slate-200 p-5 flex flex-wrap items-center justify-between gap-3 shadow-sm">
+        <div>
+          <span class="text-[11px] font-bold uppercase text-indigo-600">Bus Owner / Admin Control</span>
+          <h2 id="adminTitle" class="text-xl font-extrabold text-slate-900"></h2>
+          <p id="adminMeta" class="text-xs text-slate-500 mt-0.5"></p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+          <button onclick="openQrShareModal()" class="px-3.5 py-2 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold">📱 Passenger QR &amp; Links</button>
+          <button onclick="openUpgradeModal()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold">⚡ Upgrade Plan</button>
+          <button onclick="loadWorkspace()" class="px-3.5 py-2 rounded-xl bg-slate-900 text-white text-xs font-bold">⟳ Sync</button>
+        </div>
+      </div>
+
+      <!-- KPIs -->
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3" id="adminKpis"></div>
+
+      <!-- SUB TABS -->
+      <div class="flex flex-wrap gap-2">
+        <button onclick="switchAdminTab('bookings')" data-atab="bookings" class="atab px-4 py-2 rounded-2xl text-xs font-bold bg-slate-900 text-white">🎫 Seat Booking</button>
+        <button onclick="switchAdminTab('buses')" data-atab="buses" class="atab px-4 py-2 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-700">🚌 Add Buses</button>
+        <button onclick="switchAdminTab('routes')" data-atab="routes" class="atab px-4 py-2 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-700">🗺️ Route &amp; Cost Setup</button>
+        <button onclick="switchAdminTab('expenses')" data-atab="expenses" class="atab px-4 py-2 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-700">💸 Expenditure &amp; P&amp;L</button>
+        <button onclick="switchAdminTab('staff')" data-atab="staff" class="atab px-4 py-2 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-700">👥 Role &amp; Assign</button>
+        <button onclick="switchAdminTab('settings')" data-atab="settings" class="atab px-4 py-2 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-700">⚙️ Settings</button>
+      </div>
+
+      <!-- TAB: BOOKINGS -->
+      <div id="atab-bookings" class="atab-pane space-y-4">
+        <div class="bg-white rounded-3xl border border-slate-200 p-5 shadow-sm">
+          <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 class="font-bold text-base">Counter Bookings &amp; Manifest</h3>
+            <div class="flex gap-2">
+              <input id="bkSearch" oninput="renderAdminBookings()" placeholder="Search PNR, name, phone..." class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs" />
+              <button onclick="switchMode('passenger')" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-xs font-bold">+ New Ticket</button>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left">
+              <thead class="text-slate-500 border-b">
+                <tr><th class="py-2 pr-2">PNR</th><th class="py-2 pr-2">Passenger</th><th class="py-2 pr-2">Route / Date</th><th class="py-2 pr-2">Seats</th><th class="py-2 pr-2">Fare</th><th class="py-2 pr-2">Status</th><th class="py-2 text-right">Actions</th></tr>
+              </thead>
+              <tbody id="adminBookingsBody" class="divide-y"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: BUSES -->
+      <div id="atab-buses" class="atab-pane hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form onsubmit="saveBusForm(event)" class="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-3 h-fit">
+          <h3 class="font-bold text-base">➕ Add / Update Bus</h3>
+          <input type="hidden" id="busId" />
+          <input id="busNo" required placeholder="Bus No (e.g. OD-23-A-1234)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm uppercase font-mono" />
+          <input id="busName" required placeholder="Bus Name (e.g. Soumya Express)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <select id="busType" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <option>Non-AC Seater</option><option>AC Seater</option><option>AC Sleeper</option><option>Non-AC Sleeper</option><option>Mini Bus</option>
+          </select>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="busSeats" type="number" min="10" max="70" value="40" placeholder="Seats" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+            <select id="busLayout" class="px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+              <option value="2x2">2×2 Seater</option><option value="2x1">2×1 Sleeper</option><option value="1x1">1×1 Luxury</option>
+            </select>
+          </div>
+          <input id="busAmenities" placeholder="Amenities (WiFi, Charging, Water)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <div class="flex gap-2">
+            <button type="submit" class="flex-1 touch-btn rounded-xl bg-indigo-600 text-white font-bold text-sm">Save Bus</button>
+            <button type="button" onclick="resetBusForm()" class="px-3 rounded-xl border border-slate-300 text-xs font-bold">Clear</button>
+          </div>
+        </form>
+        <div class="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm overflow-x-auto">
+          <h3 class="font-bold text-base mb-3">Fleet List</h3>
+          <table class="w-full text-xs text-left"><thead class="text-slate-500 border-b"><tr><th class="py-2">Bus No</th><th>Name</th><th>Type</th><th>Seats / Layout</th><th>Amenities</th><th class="text-right">Actions</th></tr></thead><tbody id="adminBusesBody" class="divide-y"></tbody></table>
+        </div>
+      </div>
+
+      <!-- TAB: ROUTES -->
+      <div id="atab-routes" class="atab-pane hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form onsubmit="saveRouteForm(event)" class="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-2.5 h-fit">
+          <h3 class="font-bold text-base">🗺️ Route &amp; Cost Setup</h3>
+          <input type="hidden" id="rtId" />
+          <input id="rtName" placeholder="Route Name (auto if blank)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <div class="grid grid-cols-2 gap-2">
+            <input id="rtSource" required placeholder="From City" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="rtDest" required placeholder="To City" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          </div>
+          <input id="rtStops" placeholder="Stops (comma separated)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <div class="grid grid-cols-2 gap-2">
+            <div><label class="text-[10px] font-bold text-slate-500">Departure</label><input id="rtDep" type="time" required value="07:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="text-[10px] font-bold text-slate-500">Arrival</label><input id="rtArr" type="time" required value="13:00" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" /></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="rtKm" type="number" placeholder="Distance (KM)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+            <input id="rtFare" type="number" required placeholder="Ticket Fare (₹)" class="px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold" />
+          </div>
+          <select id="rtBusId" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs"></select>
+          <div class="grid grid-cols-2 gap-2">
+            <select id="rtDriverId" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"></select>
+            <select id="rtContractorId" class="px-3 py-2 rounded-xl border border-slate-300 text-xs"></select>
+          </div>
+          <input id="rtDays" value="Daily" placeholder="Active Days (e.g. Daily)" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm" />
+          <div class="flex gap-2">
+            <button type="submit" class="flex-1 touch-btn rounded-xl bg-indigo-600 text-white font-bold text-sm">Save Route</button>
+            <button type="button" onclick="resetRouteForm()" class="px-3 rounded-xl border border-slate-300 text-xs font-bold">Clear</button>
+          </div>
+        </form>
+        <div class="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm overflow-x-auto">
+          <h3 class="font-bold text-base mb-3">Active Routes</h3>
+          <table class="w-full text-xs text-left"><thead class="text-slate-500 border-b"><tr><th class="py-2">Route</th><th>Time</th><th>Fare</th><th>Assigned Bus / Staff</th><th class="text-right">Actions</th></tr></thead><tbody id="adminRoutesBody" class="divide-y"></tbody></table>
+        </div>
+      </div>
+
+      <!-- TAB: EXPENSES -->
+      <div id="atab-expenses" class="atab-pane hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form onsubmit="saveExpenseForm(event)" class="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-3 h-fit">
+          <h3 class="font-bold text-base">💸 Add Expenditure</h3>
+          <input id="expDate" type="date" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <select id="expCategory" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <option>Diesel / Fuel</option><option>Toll Tax</option><option>Maintenance / Repair</option>
+            <option>Driver Allowance</option><option>Contractor Commission</option><option>Permit / Insurance</option><option>Other</option>
+          </select>
+          <select id="expBusId" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs"></select>
+          <input id="expAmount" type="number" required min="1" placeholder="Amount (₹)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+          <input id="expNote" placeholder="Note / Receipt No" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <button type="submit" class="w-full touch-btn rounded-xl bg-rose-600 text-white font-bold text-sm">Save Expense</button>
+        </form>
+        <div class="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-4">
+          <div id="plSummaryBar" class="grid grid-cols-3 gap-3 text-center"></div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-xs text-left"><thead class="text-slate-500 border-b"><tr><th class="py-2">Date</th><th>Category</th><th>Bus</th><th>Note / By</th><th>Amount</th><th class="text-right">Del</th></tr></thead><tbody id="adminExpensesBody" class="divide-y"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB: ROLE & ASSIGN -->
+      <div id="atab-staff" class="atab-pane hidden grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <form onsubmit="saveStaffForm(event)" class="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-3 h-fit">
+          <h3 class="font-bold text-base">👥 Role &amp; Assign</h3>
+          <input type="hidden" id="stfId" />
+          <input id="stfName" required placeholder="Full Name" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <select id="stfRole" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold">
+            <option value="DRIVER">Driver</option><option value="CONTRACTOR">Contractor</option><option value="CONDUCTOR">Conductor</option><option value="ADMIN">Admin (Manager)</option>
+          </select>
+          <input id="stfPhone" required type="tel" placeholder="Mobile Number (Login ID)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <input id="stfPass" type="password" placeholder="Login Password (min 4)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <select id="stfBusId" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs"></select>
+          <select id="stfRouteId" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs"></select>
+          <input id="stfSalary" placeholder="Salary / Commission (e.g. ₹15000/mo)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <div class="flex gap-2">
+            <button type="submit" class="flex-1 touch-btn rounded-xl bg-indigo-600 text-white font-bold text-sm">Save Staff &amp; Role</button>
+            <button type="button" onclick="resetStaffForm()" class="px-3 rounded-xl border border-slate-300 text-xs font-bold">Clear</button>
+          </div>
+        </form>
+        <div class="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm overflow-x-auto">
+          <h3 class="font-bold text-base mb-3">Team Members (Admin, Driver, Contractor, Conductor)</h3>
+          <table class="w-full text-xs text-left"><thead class="text-slate-500 border-b"><tr><th class="py-2">Name</th><th>Role</th><th>Mobile</th><th>Assigned Bus / Route</th><th>Salary/Comm</th><th class="text-right">Actions</th></tr></thead><tbody id="adminStaffBody" class="divide-y"></tbody></table>
+        </div>
+      </div>
+
+      <!-- TAB: SETTINGS -->
+      <div id="atab-settings" class="atab-pane hidden max-w-2xl bg-white rounded-3xl border border-slate-200 p-6 shadow-sm">
+        <h3 class="font-bold text-base mb-4">⚙️ Company Booking &amp; Payment Settings</h3>
+        <form onsubmit="saveSettingsForm(event)" class="space-y-3">
+          <div><label class="text-xs font-bold text-slate-600">Company UPI ID (for online ticket payment)</label><input id="setUpi" placeholder="company@okaxis" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm" /></div>
+          <div class="grid grid-cols-2 gap-3">
+            <div><label class="text-xs font-bold text-slate-600">Support Phone</label><input id="setPhone" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm" /></div>
+            <div><label class="text-xs font-bold text-slate-600">Cancel Refund %</label><input id="setRefund" type="number" min="0" max="100" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm" /></div>
+          </div>
+          <div><label class="text-xs font-bold text-slate-600">Office Address</label><input id="setAddr" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm" /></div>
+          <div><label class="text-xs font-bold text-slate-600">Ticket Terms &amp; Conditions</label><textarea id="setTerms" rows="2" class="w-full mt-1 px-3 py-2.5 rounded-xl border border-slate-300 text-sm"></textarea></div>
+          <button type="submit" class="touch-btn px-6 rounded-xl bg-slate-900 text-white font-bold text-sm">Save Settings</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- ================================================================== -->
+    <!-- MODE 4: DRIVER / CONTRACTOR / CONDUCTOR APP                        -->
+    <!-- ================================================================== -->
+    <section id="view-staff" class="hidden space-y-5">
+      <div class="bg-gradient-to-r from-indigo-700 to-slate-900 text-white rounded-3xl p-5 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <span class="text-[11px] font-bold uppercase px-2.5 py-0.5 rounded-full bg-white/15">Staff App</span>
+          <h2 id="staffTitle" class="text-xl font-extrabold mt-1"></h2>
+          <p id="staffMeta" class="text-xs text-indigo-100"></p>
+        </div>
+        <div class="flex gap-2">
+          <button onclick="switchMode('passenger')" class="px-3.5 py-2 rounded-xl bg-emerald-500 text-slate-950 font-bold text-xs">🎫 Book Seat</button>
+          <button onclick="loadWorkspace()" class="px-3.5 py-2 rounded-xl bg-white/15 text-white font-bold text-xs">⟳ Refresh</button>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div class="lg:col-span-8 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm overflow-x-auto">
+          <h3 class="font-bold text-base mb-3">📋 Passenger Manifest &amp; Boarding</h3>
+          <table class="w-full text-xs text-left"><thead class="text-slate-500 border-b"><tr><th class="py-2">PNR</th><th>Passenger</th><th>Route / Date</th><th>Seats</th><th>Status</th><th class="text-right">Action</th></tr></thead><tbody id="staffBookingsBody" class="divide-y"></tbody></table>
+        </div>
+        <form onsubmit="saveExpenseForm(event, true)" class="lg:col-span-4 bg-white rounded-3xl border border-slate-200 p-5 shadow-sm space-y-3 h-fit">
+          <h3 class="font-bold text-base">⛽ Log Trip Expense</h3>
+          <input id="sExpDate" type="date" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <select id="sExpCat" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm">
+            <option>Diesel / Fuel</option><option>Toll Tax</option><option>Maintenance / Repair</option><option>Driver Allowance</option><option>Other</option>
+          </select>
+          <input id="sExpAmt" type="number" required min="1" placeholder="Amount (₹)" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+          <input id="sExpNote" placeholder="Note / Pump Name" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+          <button type="submit" class="w-full touch-btn rounded-xl bg-rose-600 text-white font-bold text-sm">Submit Expense</button>
+        </form>
+      </div>
+    </section>
+  </main>
+
+  <!-- TICKET MODAL (QR + PRINT) -->
+  <div id="ticketModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 shadow-2xl">
+      <div id="ticketPrintArea" class="space-y-3">
+        <div class="flex items-center justify-between border-b pb-3">
+          <div>
+            <div class="text-xs font-bold text-indigo-600 uppercase">Confirmed E-Ticket</div>
+            <h3 id="tkComp" class="font-extrabold text-lg"></h3>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] text-slate-400 uppercase">PNR</div>
+            <div id="tkPnr" class="font-mono font-extrabold text-indigo-700"></div>
+          </div>
+        </div>
+        <div class="grid grid-cols-2 gap-2 text-xs">
+          <div><span class="text-slate-400">Passenger</span><div id="tkName" class="font-bold"></div></div>
+          <div><span class="text-slate-400">Travel Date</span><div id="tkDate" class="font-bold"></div></div>
+          <div><span class="text-slate-400">Route</span><div id="tkRoute" class="font-bold"></div></div>
+          <div><span class="text-slate-400">Departure</span><div id="tkTime" class="font-bold"></div></div>
+          <div><span class="text-slate-400">Seats</span><div id="tkSeats" class="font-extrabold text-emerald-700"></div></div>
+          <div><span class="text-slate-400">Total Fare</span><div id="tkFare" class="font-extrabold text-slate-900"></div></div>
+        </div>
+        <div id="tkQrBox" class="flex justify-center pt-2"></div>
+      </div>
+      <div class="flex gap-2 no-print">
+        <button onclick="window.print()" class="flex-1 touch-btn rounded-xl bg-slate-900 text-white text-xs font-bold">🖨️ Print / Save PDF</button>
+        <button onclick="closeModalById('ticketModal')" class="px-4 rounded-xl border border-slate-300 text-xs font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PNR LOOKUP MODAL -->
+  <div id="pnrModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4">
+      <div class="flex justify-between items-center"><h3 class="font-bold text-base">🔎 Track My Ticket / PNR</h3><button onclick="closeModalById('pnrModal')" class="text-sm font-bold text-slate-400">✕</button></div>
+      <div class="grid grid-cols-2 gap-2">
+        <input id="lkCompId" placeholder="Company ID (BUS-1001)" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs uppercase font-mono" />
+        <input id="lkQuery" placeholder="PNR or Mobile No" class="px-3 py-2.5 rounded-xl border border-slate-300 text-xs" />
+      </div>
+      <button onclick="doPnrLookup()" class="w-full touch-btn rounded-xl bg-indigo-600 text-white font-bold text-xs">Find Ticket</button>
+      <div id="lkResults" class="space-y-2 max-h-60 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <!-- QR SHARE MODAL -->
+  <div id="qrShareModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-4 text-center">
+      <h3 class="font-bold text-base">📱 Passenger Booking QR &amp; Links</h3>
+      <div id="compQrCanvas" class="flex justify-center"></div>
+      <div id="compQrUrl" class="text-[11px] font-mono bg-slate-100 p-2 rounded-xl break-all"></div>
+      <div class="flex gap-2">
+        <button onclick="navigator.clipboard?.writeText($('compQrUrl').textContent);showAlert('Link copied!','success')" class="flex-1 touch-btn rounded-xl bg-indigo-600 text-white text-xs font-bold">Copy Passenger Link</button>
+        <button onclick="closeModalById('qrShareModal')" class="px-4 rounded-xl border border-slate-300 text-xs font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- PLAN UPGRADE MODAL -->
+  <div id="upgradeModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+    <form onsubmit="submitUpgradeReq(event)" class="bg-white rounded-3xl max-w-md w-full p-6 space-y-3">
+      <div class="flex justify-between items-center"><h3 class="font-bold text-base">⚡ Upgrade Bus Company Plan</h3><button type="button" onclick="closeModalById('upgradeModal')" class="text-slate-400 font-bold">✕</button></div>
+      <p class="text-xs text-slate-500">Payment karne ke baad UTR Reference submit karein — Master Developer Admin approve karte hi bus &amp; booking limits badh jayengi.</p>
+      <input id="upAmt" type="number" required value="999" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold" />
+      <input id="upUtr" required placeholder="UPI UTR Reference No" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm" />
+      <button type="submit" class="w-full touch-btn rounded-xl bg-emerald-600 text-white font-bold text-sm">Submit Upgrade Request</button>
+    </form>
+  </div>
+
+  <!-- API CONFIG MODAL -->
+  <div id="apiConfigModal" class="hidden fixed inset-0 bg-slate-900/70 z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-md w-full p-6 space-y-3">
+      <h3 class="font-bold text-base">⚙️ Backend Apps Script URL</h3>
+      <p class="text-xs text-slate-500">Apna deployed <code>Bus Booking system/Code.gs</code> Web App URL yahan paste karein:</p>
+      <input id="apiUrlInput" placeholder="https://script.google.com/macros/s/.../exec" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs font-mono" />
+      <div class="flex gap-2">
+        <button onclick="saveApiUrl()" class="flex-1 touch-btn rounded-xl bg-slate-900 text-white font-bold text-xs">Save URL</button>
+        <button onclick="closeModalById('apiConfigModal')" class="px-4 rounded-xl border border-slate-300 text-xs font-bold">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <footer class="bg-white border-t border-slate-200 py-3 text-center text-xs text-slate-500 no-print">
+    Powered by SoumyaInfotech • Soumya Smart Bus Booking SaaS V1
+  </footer>
+
+  <script>
+    const DEFAULT_API_URL = "https://script.google.com/macros/s/AKfycbx6xUVfQqlF-H4eTreLFuN7Wl_bgtylYNz5sisdDMPzWAyejIpDPvW37aisR3saciQ/exec";
+    let API_URL = (localStorage.getItem("soumya_bus_api_url") || DEFAULT_API_URL).trim();
+    let session = JSON.parse(localStorage.getItem("soumya_bus_session") || "null");
+    let ws = { buses: [], routes: [], staff: [], bookings: [], expenses: [], settings: {}, company: null };
+    let pub = { company: null, buses: [], routes: [], settings: {} };
+    let selectedRouteId = "";
+    let selectedSeats = [];
+    let bookedSeats = [];
+    let deferredPrompt = null;
+
+    const $ = id => document.getElementById(id);
+    const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+    const todayIso = () => new Date().toISOString().slice(0, 10);
+
+    function showAlert(msg, type = "info") {
+      const cls = { info: "bg-indigo-50 border-indigo-200 text-indigo-900", success: "bg-emerald-50 border-emerald-200 text-emerald-900", error: "bg-rose-50 border-rose-200 text-rose-900" };
+      $("alertInner").className = "p-3 rounded-2xl border text-xs sm:text-sm font-medium flex items-center justify-between gap-3 " + (cls[type] || cls.info);
+      $("alertMsg").textContent = msg;
+      $("alertBox").classList.remove("hidden");
+    }
+    function hideAlert() { $("alertBox").classList.add("hidden"); }
+    function closeModalById(id) { $(id).classList.add("hidden"); }
+
+    window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); deferredPrompt = e; });
+    if ("serviceWorker" in navigator && /^https?:$/i.test(location.protocol)) navigator.serviceWorker.register("./sw.js").catch(() => {});
+    async function installBusApp() {
+      if (deferredPrompt) { deferredPrompt.prompt(); await deferredPrompt.userChoice; deferredPrompt = null; return; }
+      showAlert("Chrome/Edge: Address bar se 'Install' icon dabayein. Mobile: Menu (⋮) → 'Add to Home screen'.", "info");
+    }
+
+    function openApiConfigModal() { $("apiUrlInput").value = API_URL; $("apiConfigModal").classList.remove("hidden"); }
+    function saveApiUrl() {
+      API_URL = $("apiUrlInput").value.trim();
+      localStorage.setItem("soumya_bus_api_url", API_URL);
+      $("apiMissingBanner").classList.toggle("hidden", Boolean(API_URL));
+      closeModalById("apiConfigModal");
+      showAlert("Backend URL saved!", "success");
+      loadPublicCompaniesList();
+    }
+
+    async function api(payload) {
+      if (!API_URL) { openApiConfigModal(); throw new Error("Backend URL set karein."); }
+      const body = Object.assign({}, session?.session_token ? { session_token: session.session_token } : {}, payload);
+      const res = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+      return await res.json();
+    }
+
+    function switchMode(mode) {
+      ["passenger", "auth", "admin", "staff"].forEach(m => {
+        $("view-" + m).classList.toggle("hidden", m !== mode);
+        const btn = $("nav-" + m);
+        if (btn) btn.className = m === mode
+          ? "px-3 py-2 rounded-xl text-xs font-bold bg-indigo-600 text-white"
+          : (btn.classList.contains("hidden") ? "hidden" : "px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700");
+      });
+      if (mode === "admin" && session) loadWorkspace();
+      if (mode === "staff" && session) loadWorkspace();
+    }
+
+    function setAuthTab(t) {
+      $("loginForm").classList.toggle("hidden", t !== "login");
+      $("registerForm").classList.toggle("hidden", t !== "register");
+      $("authTabLogin").className = t === "login" ? "flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white shadow-sm" : "flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600";
+      $("authTabRegister").className = t === "register" ? "flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-white shadow-sm" : "flex-1 py-2.5 rounded-xl text-xs sm:text-sm font-bold text-slate-600";
+    }
+
+    function updateSessionUI() {
+      const has = Boolean(session);
+      const isAdmin = has && (session.role === "OWNER" || session.role === "ADMIN");
+      $("sessionBadge").classList.toggle("hidden", !has);
+      $("logoutBtn").classList.toggle("hidden", !has);
+      $("nav-auth").classList.toggle("hidden", has);
+      $("nav-admin").classList.toggle("hidden", !isAdmin);
+      $("nav-staff").classList.toggle("hidden", !has || isAdmin);
+      if (has) {
+        $("hdrCompId").textContent = session.company_id;
+        $("hdrRoleBadge").textContent = session.role;
+        $("hdrPlanBadge").textContent = session.plan_status || "TRIAL";
+        $("pCompanyInput").value = session.company_id;
+      }
+    }
+
+    function logoutSession() {
+      session = null; localStorage.removeItem("soumya_bus_session");
+      updateSessionUI(); switchMode("auth");
+    }
+
+    async function handleRegister(e) {
+      e.preventDefault();
+      $("regSubmitBtn").disabled = true;
+      try {
+        const r = await api({
+          action: "REGISTER_COMPANY",
+          company_name: $("regCompName").value.trim(),
+          owner_name: $("regOwnerName").value.trim(),
+          city: $("regCity").value.trim(),
+          phone: $("regPhone").value.trim(),
+          password: $("regPass").value
+        });
+        if (!r.success) return showAlert(r.error || "Registration failed", "error");
+        session = r.session; localStorage.setItem("soumya_bus_session", JSON.stringify(session));
+        updateSessionUI();
+        showAlert(`Company registered! ID: ${session.company_id} — Separate Google Sheet DB created!`, "success");
+        switchMode("admin");
+      } catch (err) { showAlert(err.message, "error"); }
+      finally { $("regSubmitBtn").disabled = false; }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      $("loginSubmitBtn").disabled = true;
+      try {
+        const r = await api({
+          action: "LOGIN_USER",
+          company_id: $("loginCompanyId").value.trim().toUpperCase(),
+          phone: $("loginPhone").value.trim(),
+          password: $("loginPass").value
+        });
+        if (!r.success) return showAlert(r.error || "Login failed", "error");
+        session = r.session; localStorage.setItem("soumya_bus_session", JSON.stringify(session));
+        updateSessionUI();
+        showAlert(`Welcome ${session.user_name} (${session.role})!`, "success");
+        switchMode(session.role === "OWNER" || session.role === "ADMIN" ? "admin" : "staff");
+      } catch (err) { showAlert(err.message, "error"); }
+      finally { $("loginSubmitBtn").disabled = false; }
+    }
+
+    // ---------------- PASSENGER PORTAL ----------------
+    async function loadPublicCompaniesList() {
+      if (!API_URL) return;
+      try {
+        const r = await api({ action: "LIST_PUBLIC_COMPANIES" });
+        if (r.success) {
+          $("publicCompaniesList").innerHTML = (r.companies || []).map(c => `<option value="${esc(c.company_id)}">${esc(c.company_name)} (${esc(c.city)})</option>`).join("");
+        }
+      } catch (_) {}
+    }
+
+    async function loadPublicCompany() {
+      const cid = $("pCompanyInput").value.trim().toUpperCase();
+      if (!cid) return showAlert("Bus Company ID daalein (e.g. BUS-1001).", "error");
+      try {
+        const r = await api({ action: "GET_PUBLIC_CATALOG", company_id: cid });
+        if (!r.success) return showAlert(r.error || "Company not found", "error");
+        pub = r; selectedRouteId = ""; selectedSeats = []; bookedSeats = [];
+        $("pCompanyInfoBar").classList.remove("hidden");
+        $("pCompanyTitle").textContent = `${r.company.company_name} (${r.company.company_id})`;
+        $("pCompanyMeta").textContent = `${r.company.city || ""} • ${(r.routes || []).length} Active Routes • ${(r.buses || []).length} Buses`;
+        $("pCompanyStatus").textContent = r.company.is_locked ? "Booking Paused" : "Open for Booking";
+        $("pCompanyStatus").className = r.company.is_locked ? "px-3 py-1 rounded-full text-xs font-bold bg-rose-100 text-rose-800" : "px-3 py-1 rounded-full text-xs font-bold bg-emerald-100 text-emerald-800";
+        $("pBookingForm").classList.add("hidden");
+        $("pSeatGrid").innerHTML = "Left side se koi bus route select karein.";
+        renderPassengerRoutes();
+      } catch (err) { showAlert(err.message, "error"); }
+    }
+
+    function renderPassengerRoutes() {
+      const q = ($("pSearchFilter").value || "").toLowerCase();
+      const routes = (pub.routes || []).filter(rt => !q || String(rt.route_name + " " + rt.source + " " + rt.destination + " " + (rt.stops || []).join(" ")).toLowerCase().includes(q));
+      const box = $("pRoutesContainer");
+      if (!routes.length) { box.innerHTML = `<div class="bg-white rounded-3xl border border-slate-200 p-8 text-center text-slate-400 text-sm">Koi active route nahi mila.</div>`; return; }
+      const busMap = {}; (pub.buses || []).forEach(b => busMap[b.bus_id] = b);
+      box.innerHTML = routes.map(rt => {
+        const b = busMap[rt.assigned_bus_id] || {};
+        const active = rt.route_id === selectedRouteId;
+        return `<div class="bg-white rounded-3xl border-2 ${active ? "border-indigo-600 shadow-md" : "border-slate-200"} p-4 flex flex-wrap items-center justify-between gap-3">
+          <div class="space-y-1">
+            <div class="flex items-center gap-2"><span class="font-extrabold text-sm text-slate-900">${esc(rt.source)} → ${esc(rt.destination)}</span><span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">${esc(b.bus_type || "Bus")}</span></div>
+            <div class="text-xs text-slate-600 font-semibold">${esc(b.bus_name || rt.route_name)} ${b.bus_no ? "• " + esc(b.bus_no) : ""}</div>
+            <div class="text-[11px] text-slate-500">🕒 ${esc(rt.departure_time)} → ${esc(rt.arrival_time)} • ${esc(rt.active_days || "Daily")} • ${b.total_seats || 40} seats</div>
+          </div>
+          <div class="text-right space-y-1.5">
+            <div class="text-xl font-black text-slate-900">₹${Number(rt.base_fare) || 0}</div>
+            <button onclick="selectPassengerRoute('${esc(rt.route_id)}')" class="px-4 py-2 rounded-xl bg-amber-400 hover:bg-amber-500 text-slate-950 font-extrabold text-xs">${active ? "Selected ✓" : "Select Seats"}</button>
+          </div>
+        </div>`;
+      }).join("");
+    }
+
+    async function selectPassengerRoute(routeId) {
+      selectedRouteId = routeId; selectedSeats = [];
+      renderPassengerRoutes();
+      const rt = (pub.routes || []).find(r => r.route_id === routeId);
+      if (!rt) return;
+      $("pSelectedRouteTag").textContent = `${rt.source} → ${rt.destination}`;
+      const pts = [rt.source, ...(rt.stops || []), rt.destination].filter(Boolean);
+      const opts = pts.map(p => `<option value="${esc(p)}">${esc(p)}</option>`).join("");
+      $("pBoarding").innerHTML = opts;
+      $("pDropping").innerHTML = opts;
+      $("pDropping").selectedIndex = Math.max(0, pts.length - 1);
+      $("pBookingForm").classList.remove("hidden");
+      toggleUpiPreview();
+      await loadPassengerSeats();
+    }
+
+    async function loadPassengerSeats() {
+      const rt = (pub.routes || []).find(r => r.route_id === selectedRouteId);
+      if (!rt || !pub.company) return;
+      const dt = $("pTravelDate").value || todayIso();
+      $("pSeatGrid").innerHTML = `<div class="text-xs text-slate-500">Loading live seat map...</div>`;
+      const r = await api({ action: "GET_SEAT_AVAILABILITY", company_id: pub.company.company_id, route_id: rt.route_id, travel_date: dt });
+      bookedSeats = (r.success ? r.booked_seats : []).map(String);
+      selectedSeats = selectedSeats.filter(s => !bookedSeats.includes(s));
+      renderSeatGrid();
+    }
+
+    function renderSeatGrid() {
+      const rt = (pub.routes || []).find(r => r.route_id === selectedRouteId);
+      const bus = (pub.buses || []).find(b => b.bus_id === rt?.assigned_bus_id) || { total_seats: 40, seat_layout: "2x2" };
+      const total = Math.max(10, Number(bus.total_seats) || 40);
+      const cols = bus.seat_layout === "2x1" ? 3 : bus.seat_layout === "1x1" ? 2 : 4;
+      let html = `<div class="w-full space-y-2"><div class="text-right text-[10px] font-bold text-slate-400">Steering / Driver 🛞</div><div class="grid gap-2" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">`;
+      for (let i = 1; i <= total; i++) {
+        const s = (bus.seat_layout === "2x1" ? "L" : "S") + i;
+        const isBk = bookedSeats.includes(s);
+        const isSel = selectedSeats.includes(s);
+        html += `<button type="button" ${isBk ? "disabled" : ""} onclick="toggleSeat('${s}')" class="seat-btn ${isBk ? "booked" : isSel ? "selected" : ""}">${s}</button>`;
+      }
+      html += `</div></div>`;
+      $("pSeatGrid").innerHTML = html;
+      updatePassengerFare();
+    }
+
+    function toggleSeat(sn) {
+      if (bookedSeats.includes(sn)) return;
+      if (selectedSeats.includes(sn)) selectedSeats = selectedSeats.filter(x => x !== sn);
+      else if (selectedSeats.length >= 6) return showAlert("Ek ticket me max 6 seats select kar sakte hain.", "info");
+      else selectedSeats.push(sn);
+      renderSeatGrid();
+    }
+
+    function updatePassengerFare() {
+      const rt = (pub.routes || []).find(r => r.route_id === selectedRouteId);
+      const total = selectedSeats.length * (Number(rt?.base_fare) || 0);
+      $("pSelSeatsText").textContent = selectedSeats.length ? selectedSeats.join(", ") : "None";
+      $("pTotalFare").textContent = total;
+      $("pConfirmBtn").disabled = !selectedSeats.length || Boolean(pub.company?.is_locked);
+    }
+
+    function toggleUpiPreview() {
+      const isUpi = $("pPayMode").value === "UPI";
+      $("pUpiQrBox").classList.toggle("hidden", !isUpi || !pub.settings?.upi_id);
+      if (isUpi && pub.settings?.upi_id) {
+        $("pUpiText").textContent = pub.settings.upi_id;
+        $("pUpiQrCanvas").innerHTML = "";
+        const amt = Number($("pTotalFare").textContent) || 0;
+        new QRCode($("pUpiQrCanvas"), { text: `upi://pay?pa=${encodeURIComponent(pub.settings.upi_id)}&pn=${encodeURIComponent(pub.company?.company_name || "Bus")}&am=${amt}&cu=INR`, width: 120, height: 120 });
+      }
+    }
+
+    async function submitPassengerBooking(e) {
+      e.preventDefault();
+      if (!selectedRouteId || !selectedSeats.length) return showAlert("Seat select karein.", "error");
+      $("pConfirmBtn").disabled = true;
+      try {
+        const r = await api({
+          action: "CREATE_BOOKING",
+          company_id: pub.company.company_id,
+          route_id: selectedRouteId,
+          travel_date: $("pTravelDate").value || todayIso(),
+          passenger_name: $("pName").value.trim(),
+          passenger_phone: $("pPhone").value.trim(),
+          boarding_point: $("pBoarding").value,
+          dropping_point: $("pDropping").value,
+          seat_numbers: selectedSeats,
+          payment_mode: $("pPayMode").value,
+          payment_ref: $("pPayRef").value.trim(),
+          booked_by_role: session ? session.role : "PASSENGER",
+          booked_by_name: session ? session.user_name : "Online"
+        });
+        if (!r.success) return showAlert(r.error || "Booking failed", "error");
+        showTicketModal(r.booking);
+        selectedSeats = [];
+        await loadPassengerSeats();
+        showAlert(`Ticket Confirmed! PNR: ${r.booking.pnr}`, "success");
+      } catch (err) { showAlert(err.message, "error"); }
+      finally { updatePassengerFare(); }
+    }
+
+    function showTicketModal(bk) {
+      $("tkComp").textContent = bk.company_name || pub.company?.company_name || session?.company_name || "";
+      $("tkPnr").textContent = bk.pnr;
+      $("tkName").textContent = `${bk.passenger_name} (${bk.passenger_phone || ""})`;
+      $("tkDate").textContent = bk.travel_date;
+      $("tkRoute").textContent = `${bk.source || ""} → ${bk.destination || ""}`;
+      $("tkTime").textContent = bk.departure_time || "—";
+      $("tkSeats").textContent = (bk.seat_numbers || []).join(", ");
+      $("tkFare").textContent = `₹${bk.total_fare} (${bk.payment_mode})`;
+      $("tkQrBox").innerHTML = "";
+      new QRCode($("tkQrBox"), { text: `${bk.company_id || ""}:${bk.pnr}`, width: 130, height: 130 });
+      $("ticketModal").classList.remove("hidden");
+    }
+
+    function openPnrModal() {
+      $("lkCompId").value = $("pCompanyInput").value.trim().toUpperCase() || session?.company_id || "";
+      $("pnrModal").classList.remove("hidden");
+    }
+    async function doPnrLookup() {
+      const cid = $("lkCompId").value.trim().toUpperCase();
+      const q = $("lkQuery").value.trim();
+      if (!cid || !q) return;
+      const isPnr = q.toUpperCase().startsWith("SMY");
+      const r = await api({ action: "LOOKUP_PNR", company_id: cid, pnr: isPnr ? q : "", phone: isPnr ? "" : q });
+      if (!r.success || !r.bookings?.length) { $("lkResults").innerHTML = `<div class="text-slate-400 text-center py-4">Koi ticket nahi mila.</div>`; return; }
+      $("lkResults").innerHTML = r.bookings.map(b => `<div class="p-3 rounded-xl border border-slate-200 flex justify-between items-center"><div><div class="font-mono font-bold text-indigo-700">${esc(b.pnr)} • ${esc(b.status)}</div><div>${esc(b.source)} → ${esc(b.destination)} (${esc(b.travel_date)}) • Seats: ${esc((b.seat_numbers||[]).join(","))}</div></div><button onclick='showTicketModal(${JSON.stringify(b).replace(/'/g,"&#39;")})' class="px-2.5 py-1 rounded-lg bg-slate-900 text-white font-bold">View</button></div>`).join("");
+    }
+
+    // ---------------- ADMIN / STAFF WORKSPACE ----------------
+    async function loadWorkspace() {
+      if (!session) return;
+      try {
+        const r = await api({ action: "GET_WORKSPACE_DATA", company_id: session.company_id });
+        if (!r.success) {
+          if (r.code === "UNAUTHORIZED") { logoutSession(); return showAlert("Session expired — dubara login karein.", "error"); }
+          return showAlert(r.error || "Sync failed", "error");
+        }
+        ws = r;
+        session.plan_status = r.company.plan_status;
+        localStorage.setItem("soumya_bus_session", JSON.stringify(session));
+        updateSessionUI();
+        renderAdminWorkspace();
+        renderStaffWorkspace();
+      } catch (err) { showAlert(err.message, "error"); }
+    }
+
+    function switchAdminTab(tab) {
+      document.querySelectorAll(".atab").forEach(b => b.className = b.dataset.atab === tab ? "atab px-4 py-2 rounded-2xl text-xs font-bold bg-slate-900 text-white" : "atab px-4 py-2 rounded-2xl text-xs font-bold bg-white border border-slate-200 text-slate-700");
+      document.querySelectorAll(".atab-pane").forEach(p => p.classList.toggle("hidden", p.id !== "atab-" + tab));
+    }
+
+    function renderAdminWorkspace() {
+      const c = ws.company; if (!c) return;
+      $("adminTitle").textContent = `${c.company_name} (${c.company_id})`;
+      $("adminMeta").textContent = `Owner: ${c.owner_name} • Plan: ${c.plan_status} (${c.bookings_used}/${c.booking_limit} bookings, max ${c.bus_limit} buses)${c.expiry_date ? " • Expiry: " + c.expiry_date : ""}`;
+      const rev = (ws.bookings || []).filter(b => b.status !== "CANCELLED").reduce((s, b) => s + Number(b.total_fare || 0), 0);
+      const exp = (ws.expenses || []).reduce((s, e) => s + Number(e.amount || 0), 0);
+      $("adminKpis").innerHTML = [
+        ["Buses", ws.buses.length, "text-indigo-700"],
+        ["Routes", ws.routes.length, "text-amber-600"],
+        ["Bookings", ws.bookings.length, "text-sky-700"],
+        ["Ticket Revenue", "₹" + rev.toLocaleString("en-IN"), "text-emerald-700"],
+        ["Expenses", "₹" + exp.toLocaleString("en-IN"), "text-rose-600"],
+        ["Net Profit", "₹" + (rev - exp).toLocaleString("en-IN"), rev - exp >= 0 ? "text-emerald-700" : "text-rose-600"]
+      ].map(([k, v, cls]) => `<div class="bg-white rounded-2xl border border-slate-200 p-3.5"><div class="text-[11px] font-bold text-slate-400 uppercase">${k}</div><div class="text-xl font-black mt-0.5 ${cls}">${v}</div></div>`).join("");
+
+      const busOpts = `<option value="">-- Select Bus --</option>` + ws.buses.map(b => `<option value="${esc(b.bus_id)}">${esc(b.bus_name)} (${esc(b.bus_no)})</option>`).join("");
+      const rtOpts = `<option value="">-- Select Route --</option>` + ws.routes.map(r => `<option value="${esc(r.route_id)}">${esc(r.source)} → ${esc(r.destination)}</option>`).join("");
+      const drvOpts = `<option value="">-- Assign Driver --</option>` + ws.staff.filter(s => s.role === "DRIVER").map(s => `<option value="${esc(s.staff_id)}">${esc(s.name)}</option>`).join("");
+      const conOpts = `<option value="">-- Assign Contractor --</option>` + ws.staff.filter(s => s.role === "CONTRACTOR" || s.role === "CONDUCTOR").map(s => `<option value="${esc(s.staff_id)}">${esc(s.name)} (${s.role})</option>`).join("");
+      $("rtBusId").innerHTML = busOpts; $("expBusId").innerHTML = busOpts; $("stfBusId").innerHTML = busOpts;
+      $("stfRouteId").innerHTML = rtOpts; $("rtDriverId").innerHTML = drvOpts; $("rtContractorId").innerHTML = conOpts;
+
+      // Render Buses
+      $("adminBusesBody").innerHTML = ws.buses.map(b => `<tr><td class="py-2.5 font-mono font-bold">${esc(b.bus_no)}</td><td>${esc(b.bus_name)}</td><td>${esc(b.bus_type)}</td><td>${b.total_seats} / ${esc(b.seat_layout)}</td><td>${esc(b.amenities)}</td><td class="text-right space-x-1"><button onclick='editBus(${JSON.stringify(b).replace(/'/g,"&#39;")})' class="px-2 py-1 rounded bg-slate-100 font-bold">Edit</button><button onclick="delBus('${esc(b.bus_id)}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Del</button></td></tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center text-slate-400">Abhi koi bus add nahi hui.</td></tr>`;
+
+      // Render Routes
+      const bMap = {}; ws.buses.forEach(b => bMap[b.bus_id] = b.bus_no);
+      const sMap = {}; ws.staff.forEach(s => sMap[s.staff_id] = s.name);
+      $("adminRoutesBody").innerHTML = ws.routes.map(r => `<tr><td class="py-2.5 font-bold">${esc(r.source)} → ${esc(r.destination)}<div class="text-[10px] text-slate-400">${esc(r.route_name)}</div></td><td>${esc(r.departure_time)} - ${esc(r.arrival_time)}</td><td class="font-bold">₹${r.base_fare}</td><td class="text-[11px]">🚌 ${esc(bMap[r.assigned_bus_id] || "—")}<br/>👨‍✈️ ${esc(sMap[r.assigned_driver_id] || "—")} • ${esc(sMap[r.assigned_contractor_id] || "—")}</td><td class="text-right space-x-1"><button onclick='editRoute(${JSON.stringify(r).replace(/'/g,"&#39;")})' class="px-2 py-1 rounded bg-slate-100 font-bold">Edit</button><button onclick="delRoute('${esc(r.route_id)}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Del</button></td></tr>`).join("") || `<tr><td colspan="5" class="py-6 text-center text-slate-400">Abhi koi route setup nahi hua.</td></tr>`;
+
+      // Render Staff
+      $("adminStaffBody").innerHTML = ws.staff.map(s => `<tr><td class="py-2.5 font-bold">${esc(s.name)}</td><td><span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 font-bold">${esc(s.role)}</span></td><td class="font-mono">${esc(s.phone)}</td><td class="text-[11px]">🚌 ${esc(bMap[s.assigned_bus_id] || "All")}</td><td>${esc(s.salary_or_comm || "—")}</td><td class="text-right space-x-1"><button onclick='editStaff(${JSON.stringify(s).replace(/'/g,"&#39;")})' class="px-2 py-1 rounded bg-slate-100 font-bold">Edit</button>${s.staff_id !== "STF-OWNER" ? `<button onclick="delStaff('${esc(s.staff_id)}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Del</button>` : ""}</td></tr>`).join("");
+
+      // Render Expenses + P&L
+      $("plSummaryBar").innerHTML = `<div class="p-3 rounded-2xl bg-emerald-50"><div class="text-[10px] font-bold text-emerald-700">INCOME</div><div class="text-lg font-black text-emerald-800">₹${rev}</div></div><div class="p-3 rounded-2xl bg-rose-50"><div class="text-[10px] font-bold text-rose-700">EXPENSE</div><div class="text-lg font-black text-rose-800">₹${exp}</div></div><div class="p-3 rounded-2xl bg-indigo-50"><div class="text-[10px] font-bold text-indigo-700">PROFIT</div><div class="text-lg font-black text-indigo-800">₹${rev - exp}</div></div>`;
+      $("adminExpensesBody").innerHTML = ws.expenses.map(e => `<tr><td class="py-2 font-mono">${esc(e.date)}</td><td class="font-bold">${esc(e.category)}</td><td>${esc(bMap[e.bus_id] || "—")}</td><td>${esc(e.note)} <span class="text-slate-400">(${esc(e.added_by)})</span></td><td class="font-bold text-rose-600">₹${e.amount}</td><td class="text-right"><button onclick="delExpense('${esc(e.expense_id)}')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Del</button></td></tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center text-slate-400">Koi expenditure record nahi.</td></tr>`;
+
+      // Settings
+      $("setUpi").value = ws.settings?.upi_id || "";
+      $("setPhone").value = ws.settings?.contact_phone || "";
+      $("setAddr").value = ws.settings?.office_address || "";
+      $("setTerms").value = ws.settings?.ticket_terms || "";
+      $("setRefund").value = ws.settings?.cancel_refund_pct ?? 80;
+      renderAdminBookings();
+    }
+
+    function renderAdminBookings() {
+      const q = ($("bkSearch")?.value || "").toLowerCase();
+      const rtMap = {}; (ws.routes || []).forEach(r => rtMap[r.route_id] = `${r.source} → ${r.destination}`);
+      const rows = (ws.bookings || []).filter(b => !q || String(b.pnr + " " + b.passenger_name + " " + b.passenger_phone).toLowerCase().includes(q));
+      $("adminBookingsBody").innerHTML = rows.map(b => `<tr><td class="py-2.5 font-mono font-bold text-indigo-700">${esc(b.pnr)}</td><td><b>${esc(b.passenger_name)}</b><div class="text-[10px] text-slate-500">${esc(b.passenger_phone)}</div></td><td>${esc(rtMap[b.route_id] || b.route_id)}<div class="text-[10px] text-slate-500">${esc(b.travel_date)}</div></td><td class="font-bold">${esc((b.seat_numbers||[]).join(", "))}</td><td class="font-bold">₹${b.total_fare}<div class="text-[10px] text-slate-500">${esc(b.payment_mode)}</div></td><td><span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${b.status === "BOARDED" ? "bg-emerald-100 text-emerald-800" : b.status === "CANCELLED" ? "bg-rose-100 text-rose-800" : "bg-amber-100 text-amber-800"}">${esc(b.status)}</span></td><td class="text-right space-x-1 whitespace-nowrap">${b.status !== "BOARDED" ? `<button onclick="setBkStatus('${esc(b.booking_id)}','BOARDED')" class="px-2 py-1 rounded bg-emerald-600 text-white font-bold">Board</button>` : ""}${b.status !== "CANCELLED" ? `<button onclick="setBkStatus('${esc(b.booking_id)}','CANCELLED')" class="px-2 py-1 rounded bg-rose-100 text-rose-700 font-bold">Cancel</button>` : ""}</td></tr>`).join("") || `<tr><td colspan="7" class="py-6 text-center text-slate-400">Abhi koi booking nahi hai.</td></tr>`;
+    }
+
+    function renderStaffWorkspace() {
+      if (!session) return;
+      $("staffTitle").textContent = `${session.user_name} — ${session.role}`;
+      $("staffMeta").textContent = `${session.company_name} (${session.company_id})`;
+      const rtMap = {}; (ws.routes || []).forEach(r => rtMap[r.route_id] = `${r.source} → ${r.destination}`);
+      $("staffBookingsBody").innerHTML = (ws.bookings || []).filter(b => !session.assigned_bus_id || b.bus_id === session.assigned_bus_id).map(b => `<tr><td class="py-2 font-mono font-bold text-indigo-700">${esc(b.pnr)}</td><td><b>${esc(b.passenger_name)}</b><div class="text-[10px]">${esc(b.passenger_phone)}</div></td><td>${esc(rtMap[b.route_id] || "")}<div class="text-[10px]">${esc(b.travel_date)}</div></td><td class="font-bold">${esc((b.seat_numbers||[]).join(","))}</td><td>${esc(b.status)}</td><td class="text-right">${b.status !== "BOARDED" && b.status !== "CANCELLED" ? `<button onclick="setBkStatus('${esc(b.booking_id)}','BOARDED')" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-bold">Mark Boarded</button>` : "—"}</td></tr>`).join("") || `<tr><td colspan="6" class="py-6 text-center text-slate-400">Aaj koi assigned passenger nahi hai.</td></tr>`;
+    }
+
+    function resetBusForm() { ["busId","busNo","busName","busAmenities"].forEach(i => $(i).value = ""); $("busSeats").value = "40"; }
+    function editBus(b) { $("busId").value = b.bus_id; $("busNo").value = b.bus_no; $("busName").value = b.bus_name; $("busType").value = b.bus_type; $("busSeats").value = b.total_seats; $("busLayout").value = b.seat_layout; $("busAmenities").value = b.amenities || ""; }
+    async function saveBusForm(e) { e.preventDefault(); const r = await api({ action: "SAVE_BUS", company_id: session.company_id, bus_id: $("busId").value, bus_no: $("busNo").value, bus_name: $("busName").value, bus_type: $("busType").value, total_seats: $("busSeats").value, seat_layout: $("busLayout").value, amenities: $("busAmenities").value }); showAlert(r.message || r.error, r.success ? "success" : "error"); if (r.success) { resetBusForm(); loadWorkspace(); } }
+    async function delBus(id) { if (!confirm("Delete this bus?")) return; await api({ action: "DELETE_BUS", company_id: session.company_id, bus_id: id }); loadWorkspace(); }
+
+    function resetRouteForm() { ["rtId","rtName","rtSource","rtDest","rtStops","rtKm","rtFare"].forEach(i => $(i).value = ""); }
+    function editRoute(r) { $("rtId").value = r.route_id; $("rtName").value = r.route_name; $("rtSource").value = r.source; $("rtDest").value = r.destination; $("rtStops").value = (r.stops||[]).join(", "); $("rtDep").value = r.departure_time; $("rtArr").value = r.arrival_time; $("rtKm").value = r.distance_km; $("rtFare").value = r.base_fare; $("rtBusId").value = r.assigned_bus_id || ""; $("rtDriverId").value = r.assigned_driver_id || ""; $("rtContractorId").value = r.assigned_contractor_id || ""; $("rtDays").value = r.active_days || "Daily"; }
+    async function saveRouteForm(e) { e.preventDefault(); const r = await api({ action: "SAVE_ROUTE", company_id: session.company_id, route_id: $("rtId").value, route_name: $("rtName").value, source: $("rtSource").value, destination: $("rtDest").value, stops: $("rtStops").value, departure_time: $("rtDep").value, arrival_time: $("rtArr").value, distance_km: $("rtKm").value, base_fare: $("rtFare").value, assigned_bus_id: $("rtBusId").value, assigned_driver_id: $("rtDriverId").value, assigned_contractor_id: $("rtContractorId").value, active_days: $("rtDays").value }); showAlert(r.message || r.error, r.success ? "success" : "error"); if (r.success) { resetRouteForm(); loadWorkspace(); } }
+    async function delRoute(id) { if (!confirm("Delete route?")) return; await api({ action: "DELETE_ROUTE", company_id: session.company_id, route_id: id }); loadWorkspace(); }
+
+    function resetStaffForm() { ["stfId","stfName","stfPhone","stfPass","stfSalary"].forEach(i => $(i).value = ""); }
+    function editStaff(s) { $("stfId").value = s.staff_id; $("stfName").value = s.name; $("stfRole").value = s.role; $("stfPhone").value = s.phone; $("stfBusId").value = s.assigned_bus_id || ""; $("stfRouteId").value = s.assigned_route_id || ""; $("stfSalary").value = s.salary_or_comm || ""; }
+    async function saveStaffForm(e) { e.preventDefault(); const r = await api({ action: "SAVE_STAFF", company_id: session.company_id, staff_id: $("stfId").value, name: $("stfName").value, role: $("stfRole").value, phone: $("stfPhone").value, password: $("stfPass").value, assigned_bus_id: $("stfBusId").value, assigned_route_id: $("stfRouteId").value, salary_or_comm: $("stfSalary").value }); showAlert(r.message || r.error, r.success ? "success" : "error"); if (r.success) { resetStaffForm(); loadWorkspace(); } }
+    async function delStaff(id) { if (!confirm("Delete staff?")) return; await api({ action: "DELETE_STAFF", company_id: session.company_id, staff_id: id }); loadWorkspace(); }
+
+    async function saveExpenseForm(e, isStaff = false) {
+      e.preventDefault();
+      const r = await api({
+        action: "SAVE_EXPENSE", company_id: session.company_id,
+        date: isStaff ? $("sExpDate").value : $("expDate").value,
+        category: isStaff ? $("sExpCat").value : $("expCategory").value,
+        bus_id: isStaff ? (session.assigned_bus_id || "") : $("expBusId").value,
+        amount: isStaff ? $("sExpAmt").value : $("expAmount").value,
+        note: isStaff ? $("sExpNote").value : $("expNote").value
+      });
+      showAlert(r.message || r.error, r.success ? "success" : "error");
+      if (r.success) { if (isStaff) { $("sExpAmt").value = ""; $("sExpNote").value = ""; } else { $("expAmount").value = ""; $("expNote").value = ""; } loadWorkspace(); }
+    }
+    async function delExpense(id) { if (!confirm("Delete expense?")) return; await api({ action: "DELETE_EXPENSE", company_id: session.company_id, expense_id: id }); loadWorkspace(); }
+    async function setBkStatus(id, st) { const r = await api({ action: "UPDATE_BOOKING_STATUS", company_id: session.company_id, booking_id: id, status: st }); if (r.success) loadWorkspace(); else showAlert(r.error, "error"); }
+    async function saveSettingsForm(e) { e.preventDefault(); const r = await api({ action: "SAVE_SETTINGS", company_id: session.company_id, upi_id: $("setUpi").value, contact_phone: $("setPhone").value, office_address: $("setAddr").value, ticket_terms: $("setTerms").value, cancel_refund_pct: $("setRefund").value }); showAlert(r.message || r.error, r.success ? "success" : "error"); }
+
+    function openQrShareModal() {
+      if (!session) return;
+      const url = `${location.origin}${location.pathname}?co=${encodeURIComponent(session.company_id)}`;
+      $("compQrUrl").textContent = url;
+      $("compQrCanvas").innerHTML = "";
+      new QRCode($("compQrCanvas"), { text: url, width: 170, height: 170 });
+      $("qrShareModal").classList.remove("hidden");
+    }
+    function openUpgradeModal() { $("upgradeModal").classList.remove("hidden"); }
+    async function submitUpgradeReq(e) {
+      e.preventDefault();
+      const r = await api({ action: "SUBMIT_PAYMENT_REQUEST", company_id: session.company_id, amount: $("upAmt").value, utr_ref: $("upUtr").value });
+      if (!r.success) return showAlert(r.error, "error");
+      closeModalById("upgradeModal");
+      showAlert(`Upgrade request ${r.payment_id} submitted!`, "success");
+      if (r.whatsapp_url) window.open(r.whatsapp_url, "_blank");
+    }
+
+    (function init() {
+      $("pTravelDate").value = todayIso();
+      $("expDate").value = todayIso();
+      $("sExpDate").value = todayIso();
+      $("apiMissingBanner").classList.toggle("hidden", Boolean(API_URL));
+      updateSessionUI();
+      loadPublicCompaniesList();
+      const co = new URLSearchParams(location.search).get("co");
+      if (co) { $("pCompanyInput").value = co.toUpperCase(); switchMode("passenger"); loadPublicCompany(); }
+      else if (session) switchMode(session.role === "OWNER" || session.role === "ADMIN" ? "admin" : "staff");
+      else switchMode("passenger");
+    })();
+  </script>
+</body>
+</html>
